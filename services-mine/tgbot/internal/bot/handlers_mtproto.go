@@ -19,6 +19,16 @@ const mtpMaxButtonName = 40
 // Names created from the bot are shorter, so every action button fits.
 const mtpMaxNewName = 32
 
+// Short labels are cosmetic: callbacks and connection links retain full names.
+func mtpDisplayName(name string, admin bool) string {
+	if !admin {
+		if left, _, ok := strings.Cut(name, "."); ok && left != "" {
+			return left + ". ..."
+		}
+	}
+	return name
+}
+
 // mtprotoEnabled: the MTProto section exists only with TELEMT_TOKEN set. Commands are registered
 // at startup; callbacks check it again to answer buttons from old messages.
 func mtprotoEnabled() bool { return envTrim("TELEMT_TOKEN") != "" }
@@ -100,14 +110,24 @@ func sendMtpUsersList(ctx *Ctx, users []telemtUser, pickPrefix string, admin boo
 		shown = append(shown, u)
 	}
 
+	displayCounts := map[string]int{}
+	displayOrdinals := map[string]int{}
+	for i, u := range shown {
+		displayCounts[mtpDisplayName(u.Username, ctx.User.Has(RoleAdmin))]++
+		displayOrdinals[u.Username] = i + 1
+	}
 	label := func(u telemtUser) string {
+		name := mtpDisplayName(u.Username, ctx.User.Has(RoleAdmin))
+		if displayCounts[name] > 1 {
+			name += fmt.Sprintf(" (#%d)", displayOrdinals[u.Username])
+		}
 		if !u.Enabled {
-			return "⛔ " + u.Username
+			return "⛔ " + name
 		}
 		if u.CurrentConnections > 0 {
-			return "🟢 " + u.Username
+			return "🟢 " + name
 		}
-		return u.Username
+		return name
 	}
 
 	rows := make([][]tgbotapi.InlineKeyboardButton, 0, (len(shown)+1)/2+2)
@@ -282,7 +302,7 @@ func formatMtpUserInfo(u telemtUser, admin bool, now time.Time) string {
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "<b>%s</b> — %s\n", htmlEscape(u.Username), state)
+	fmt.Fprintf(&b, "<b>%s</b> — %s\n", htmlEscape(mtpDisplayName(u.Username, admin)), state)
 	fmt.Fprintf(&b, "Соединения: %d / %s\n", u.CurrentConnections, formatMtpLimit(u.MaxTCPConns, num))
 	fmt.Fprintf(&b, "Устройства (IP): %d / %s\n", u.ActiveUniqueIPs, formatMtpLimit(u.MaxUniqueIPs, num))
 	fmt.Fprintf(&b, "Общий трафик: %s", bytes(u.TotalOctets))
@@ -324,7 +344,7 @@ func formatMtpUserInfo(u telemtUser, admin bool, now time.Time) string {
 
 func sendMtpUserActions(ctx *Ctx, client *telemtClient, u telemtUser, admin bool) {
 	u = client.withQuota(u)
-	text := formatMtpUserInfo(u, admin, time.Now())
+	text := formatMtpUserInfo(u, admin || ctx.User.Has(RoleAdmin), time.Now())
 	name := u.Username
 
 	var rows [][]tgbotapi.InlineKeyboardButton
@@ -333,7 +353,11 @@ func sendMtpUserActions(ctx *Ctx, client *telemtClient, u telemtUser, admin bool
 		prefix = "mtp:a:x:"
 	}
 	webRow := tgbotapi.NewInlineKeyboardRow(tgbotapi.NewInlineKeyboardButtonData("WEB Link + QR", prefix+"wlink:"+name))
-	webRow = append(webRow, tgbotapi.NewInlineKeyboardButtonData("WEB доступ", prefix+"web:"+name))
+	webLabel := "⚪ WEB доступ"
+	if config, _, err := client.webConfig(); err == nil {
+		webLabel = mtpWebAccessLabel(config, name)
+	}
+	webRow = append(webRow, tgbotapi.NewInlineKeyboardButtonData(webLabel, prefix+"web:"+name))
 	rows = append(rows, webRow)
 	if admin {
 		toggle := tgbotapi.NewInlineKeyboardButtonData("Disable", "mtp:a:x:off:"+name)
@@ -415,7 +439,7 @@ func sendMtpLink(ctx *Ctx, u telemtUser) {
 	}
 
 	text := fmt.Sprintf("MTProto прокси <b>%s</b>\n\n<code>%s</code>\n\nНажмите «Подключить» или отсканируйте QR. Ссылка содержит секрет — не пересылайте её.",
-		htmlEscape(u.Username), htmlEscape(link))
+		htmlEscape(mtpDisplayName(u.Username, ctx.User.Has(RoleAdmin))), htmlEscape(link))
 	if !u.Enabled {
 		text += "\n\n⛔ Прокси сейчас отключён."
 	}
@@ -434,7 +458,7 @@ func sendMtpLink(ctx *Ctx, u telemtUser) {
 		return
 	}
 	photo := tgbotapi.NewPhoto(ctx.ChatID, tgbotapi.FileBytes{Name: "qrcode.png", Bytes: pngData})
-	photo.Caption = u.Username
+	photo.Caption = mtpDisplayName(u.Username, ctx.User.Has(RoleAdmin))
 	_, err = ctx.Bot.Send(photo)
 	logSendErrorIfEnabled(ctx.ChatID, err, "send message", "mtproto qr")
 }

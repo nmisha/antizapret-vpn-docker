@@ -4,13 +4,80 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
+
+	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
+
+func TestAghAllowAndDeleteThroughCallback(t *testing.T) {
+	previousSettings := getSettingsCached()
+	settings := previousSettings
+	settings.BotEnabledForUsers = true
+	setSettingsCached(settings)
+	t.Cleanup(func() { setSettingsCached(previousSettings) })
+	bot, ft := newFakeTelegram(t)
+	users := newTestUsersStore(t, `[{"telegram_id":123,"name":"editor","roles":["AdGuardAllowEditor"]}]`)
+	u, _, err := users.GetByID(123)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := &Ctx{Bot: bot, ChatID: 123, TgID: 123, IsPrivate: true, User: u, UsersStore: users}
+	t.Cleanup(func() { clearConv(123, 123) })
+	t.Setenv("USERS_FILE", filepath.Join(t.TempDir(), "users.json"))
+	rules := []string{"! manual", "||blocked.example^"}
+	writes := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/control/filtering/status":
+			json.NewEncoder(w).Encode(map[string]any{"user_rules": rules})
+		case "/control/filtering/set_rules":
+			writes++
+			var body struct {
+				Rules []string `json:"rules"`
+			}
+			json.NewDecoder(r.Body).Decode(&body)
+			rules = body.Rules
+		default:
+			t.Errorf("unexpected API request: %s (no check_host needed)", r.URL.Path)
+			w.WriteHeader(500)
+		}
+	}))
+	defer srv.Close()
+	endpoint, _ := url.Parse(srv.URL)
+	for key, value := range map[string]string{"AGH_HOST": endpoint.Hostname(), "AGH_PORT": endpoint.Port(), "AGH_LOGIN": "admin", "AGH_PASSWORD": "secret", "AGH_SCHEME": "http"} {
+		t.Setenv(key, value)
+	}
+	handleAghAllowInput(ctx, "example.com", false)
+	if writes != 1 || len(ft.sent()) != 1 || !strings.Contains(ft.lastText(), "Добавлено исключение") {
+		t.Fatalf("unexpected add result: writes=%d text=%q", writes, ft.lastText())
+	}
+	handleAghAllowInput(ctx, "", true)
+	handleConversationStateIfAny(ctx, "example.com", "", "")
+	st, ok := getConv(123, 123)
+	if !ok || st.Mode != ConvAghUnallowConfirm {
+		t.Fatal("missing deletion confirmation")
+	}
+	data := confirmCbPrefix + "agh:unallow:" + url.QueryEscape(st.SearchPrefix)
+	// A group callback cannot remove rules or consume the private confirmation.
+	handleCallback(bot, users, nil, nil, &tgbotapi.CallbackQuery{ID: "group", From: &tgbotapi.User{ID: 123}, Data: data, Message: &tgbotapi.Message{Chat: &tgbotapi.Chat{ID: -100, Type: "group"}}})
+	if writes != 1 || !strings.Contains(ft.lastText(), "только в личных") {
+		t.Fatalf("group deletion guard: writes=%d text=%q", writes, ft.lastText())
+	}
+	handleCallback(bot, users, nil, nil, &tgbotapi.CallbackQuery{ID: "private", From: &tgbotapi.User{ID: 123}, Data: data, Message: &tgbotapi.Message{Chat: &tgbotapi.Chat{ID: 123, Type: "private"}}})
+	if writes != 2 || !strings.Contains(ft.lastText(), "Удалено исключение") {
+		t.Fatalf("private deletion failed: writes=%d text=%q", writes, ft.lastText())
+	}
+	d, err := parseAghAllowRules(rules)
+	if err != nil || len(d.Sections) != 0 || !reflect.DeepEqual(d.Before, []string{"! manual", "||blocked.example^"}) {
+		t.Fatal("wrong deletion result")
+	}
+}
 
 func TestAghAllowDocument(t *testing.T) {
 	original := []string{"! manual", "||blocked.example^", "||*^$dnsrewrite=REFUSED,client=az-local"}

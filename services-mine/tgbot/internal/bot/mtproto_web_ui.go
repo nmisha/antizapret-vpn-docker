@@ -8,6 +8,17 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 )
 
+func mtpWebAccessLabel(config telemtWebConfig, name string) string {
+	if config.Enabled {
+		for _, v := range config.Vhosts {
+			if _, enabled := v.modeFor(name); enabled {
+				return "✅ WEB доступ"
+			}
+		}
+	}
+	return "❌ WEB доступ"
+}
+
 func sendMtpWebMenu(ctx *Ctx, client *telemtClient, u telemtUser, admin bool) {
 	prefix := "mtp:u:"
 	if admin {
@@ -23,15 +34,24 @@ func sendMtpWebMenu(ctx *Ctx, client *telemtClient, u telemtUser, admin bool) {
 		return
 	}
 	var rows [][]tgbotapi.InlineKeyboardButton
-	for _, v := range config.Vhosts {
+	for i, v := range config.Vhosts {
 		_, enabled := v.modeFor(u.Username)
 		verb, action := "Включить", "we"
 		if enabled {
 			verb, action = "Отключить", "wd"
 		}
-		label := verb + " WEB: " + strings.Join(v.hosts(), ", ")
+		hosts := v.hosts()
+		for j, host := range hosts {
+			hosts[j] = mtpDisplayName(host, ctx.User.Has(RoleAdmin))
+		}
+		label := verb + " WEB: " + strings.Join(hosts, ", ")
 		if base := v.text("base_path"); base != "" {
-			label += "/" + base
+			if ctx.User.Has(RoleAdmin) {
+				label += "/" + base
+			}
+		}
+		if !ctx.User.Has(RoleAdmin) && len(config.Vhosts) > 1 {
+			label += fmt.Sprintf(" (#%d)", i+1)
 		}
 		rows = append(rows, tgbotapi.NewInlineKeyboardRow(tgbotapi.NewInlineKeyboardButtonData(label, prefix+action+":"+v.key()+":"+u.Username)))
 	}
@@ -39,7 +59,7 @@ func sendMtpWebMenu(ctx *Ctx, client *telemtClient, u telemtUser, admin bool) {
 		tgbotapi.NewInlineKeyboardButtonData("WEB Link + QR", prefix+"x:wlink:"+u.Username),
 		tgbotapi.NewInlineKeyboardButtonData("Back", prefix+"p:"+u.Username),
 	))
-	m := tgbotapi.NewMessage(ctx.ChatID, "WEB-доступ для "+u.Username+". Имя, секрет и лимиты пользователя общие с MTProto. Изменения относятся только к выбранному WEB-входу.")
+	m := tgbotapi.NewMessage(ctx.ChatID, "WEB-доступ для "+mtpDisplayName(u.Username, ctx.User.Has(RoleAdmin))+". Имя, секрет и лимиты пользователя общие с MTProto. Изменения относятся только к выбранному WEB-входу.")
 	m.ReplyMarkup = tgbotapi.NewInlineKeyboardMarkup(rows...)
 	_, err = ctx.Bot.Send(m)
 	logSendErrorIfEnabled(ctx.ChatID, err, "send message", "mtproto web menu")
@@ -82,13 +102,16 @@ func sendMtpWebLinks(ctx *Ctx, client *telemtClient, u telemtUser) {
 		return
 	}
 	for _, link := range links {
-		text := fmt.Sprintf("WEB-прокси <b>%s</b>\n%s\n\n<code>%s</code>\n\nСкопируй ссылку в клиент Telegram с поддержкой WEB или отсканируй QR. Ссылка содержит общий с MTProto секрет — не пересылай её.", htmlEscape(u.Username), htmlEscape(link.Endpoint), htmlEscape(link.Link))
+		name := mtpDisplayName(u.Username, ctx.User.Has(RoleAdmin))
+		endpoint := mtpDisplayName(link.Endpoint, ctx.User.Has(RoleAdmin))
+		text := fmt.Sprintf("WEB-прокси <b>%s</b>\n%s\n\n<code>%s</code>\n\nНажми «Подключить», скопируй ссылку в клиент Telegram с поддержкой WEB или отсканируй QR. Ссылка содержит общий с MTProto секрет — не пересылай её.", htmlEscape(name), htmlEscape(endpoint), htmlEscape(link.Link))
 		if !u.Enabled {
 			text += "\n\n⛔ Пользователь отключён; WEB также недоступен."
 		}
 		m := tgbotapi.NewMessage(ctx.ChatID, text)
 		m.ParseMode = "HTML"
 		m.DisableWebPagePreview = true
+		m.ReplyMarkup = tgbotapi.NewInlineKeyboardMarkup(tgbotapi.NewInlineKeyboardRow(tgbotapi.NewInlineKeyboardButtonURL("Подключить", link.Link)))
 		_, err = ctx.Bot.Send(m)
 		logSendErrorIfEnabled(ctx.ChatID, err, "send message", "mtproto web link")
 		png, err := qrcode.Encode(link.Link, qrcode.Medium, 1024)
@@ -97,7 +120,7 @@ func sendMtpWebLinks(ctx *Ctx, client *telemtClient, u telemtUser) {
 			continue
 		}
 		photo := tgbotapi.NewPhoto(ctx.ChatID, tgbotapi.FileBytes{Name: "webproxy-qr.png", Bytes: png})
-		photo.Caption = u.Username + " — WEB — " + link.Endpoint
+		photo.Caption = name + " — WEB — " + endpoint
 		_, err = ctx.Bot.Send(photo)
 		logSendErrorIfEnabled(ctx.ChatID, err, "send photo", "mtproto web qr")
 	}

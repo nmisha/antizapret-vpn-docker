@@ -25,9 +25,10 @@ func newTestUsersStore(t *testing.T, json string) *UsersStore {
 
 // fakeTelegram records chat_id of every sendMessage/editMessageText call.
 type fakeTelegram struct {
-	mu    sync.Mutex
-	sends []string // "<method>:<chat_id>"
-	texts []string // text of each send, same order
+	mu      sync.Mutex
+	sends   []string // "<method>:<chat_id>"
+	texts   []string // text of each send, same order
+	markups []string // reply_markup of each send, same order
 }
 
 func newFakeTelegram(t *testing.T) (*tgbotapi.BotAPI, *fakeTelegram) {
@@ -44,6 +45,7 @@ func newFakeTelegram(t *testing.T) (*tgbotapi.BotAPI, *fakeTelegram) {
 		ft.mu.Lock()
 		ft.sends = append(ft.sends, method+":"+r.FormValue("chat_id"))
 		ft.texts = append(ft.texts, r.FormValue("text"))
+		ft.markups = append(ft.markups, r.FormValue("reply_markup"))
 		ft.mu.Unlock()
 		fmt.Fprint(w, `{"ok":true,"result":{"message_id":1,"date":0,"chat":{"id":1,"type":"private"}}}`)
 	}))

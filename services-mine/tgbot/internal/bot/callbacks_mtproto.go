@@ -52,7 +52,7 @@ func handleMtprotoCallback(ctx *Ctx, data string) {
 		case "link":
 			sendMtpLink(ctx, u)
 		case "rot":
-			sendConfirm(ctx, "Выпустить новый секрет для "+name+"? Старые MTProto- и WEB-ссылки перестанут работать на всех устройствах.", "mtp:u:rotate", name)
+			sendConfirm(ctx, "Выпустить новый секрет для "+mtpDisplayName(name, ctx.User.Has(RoleAdmin))+"? Старые MTProto- и WEB-ссылки перестанут работать на всех устройствах.", "mtp:u:rotate", name)
 		default:
 			reply(ctx.Bot, ctx.ChatID, "Неизвестное действие.")
 		}

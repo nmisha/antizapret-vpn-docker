@@ -26,13 +26,14 @@ OpenVPN), MTProto-прокси (telemt), списки доменов, DNS Guard,
 
 | Команда | Ответ |
 |---|---|
-| `/help`, `/start` при ≤ 20 доступных команд | весь список одним сообщением, по разделам |
-| `/help`, `/start` при > 20 команд (админ) | оглавление: группы кнопками с числом команд |
+| `/start` | всегда оглавление: группы кнопками с числом команд |
+| `/help` при ≤ 20 доступных команд | весь список одним сообщением, по разделам |
+| `/help` при > 20 команд (админ) | оглавление: группы кнопками с числом команд |
 | кнопка группы | список группы в том же сообщении, кнопка «← Разделы» |
 | `/help <группа>` | список группы без кнопок оглавления (`/help wg`) |
 | `/help all` | весь список, частями по 3500 символов |
 
-`/start` игнорирует параметр deep link и показывает то же, что `/help`. На экране группы внутри каждого
+`/start` игнорирует параметр deep link и всегда показывает кнопки разделов. На экране группы внутри каждого
 раздела сначала команды без аргументов (обычно меню «UI: …»), затем команды с аргументами, каждая часть
 по алфавиту. В полном списке (короткая справка или `/help all`) команды внутри разделов идут по алфавиту.
 
@@ -162,13 +163,18 @@ OpenVPN), MTProto-прокси (telemt), списки доменов, DNS Guard,
 | `/mtproto_admin` | Admin | UI: MTProto прокси (admin) |
 
 В карточке прокси `MTProto Link + QR` выдаёт обычную ссылку, а `WEB Link + QR` —
-ссылки `tg://webproxy` и QR для всех разрешённых WEB-доменов. Пользователь с ролью
+ссылки `tg://webproxy`, кнопку «Подключить» и QR для всех разрешённых WEB-доменов. Пользователь с ролью
 `MtprotoUserControl` включает и отключает WEB для своих профилей через «WEB доступ»,
 отдельно по каждому настроенному входу. Admin управляет профилями в выбранном scope.
 Права пользователя и admin scope проверяются так же,
 как для MTProto. Секрет и лимиты общие: `New secret` меняет оба вида ссылок,
 `Disable` отключает оба транспорта. WEB listener и домен предварительно настраиваются
 на сервере; подробности в [telemt README](../telemt/README.md#вход-telemt-web).
+
+В списках, карточках и подписях QR у обычных пользователей доменные имена
+сокращаются до первого сегмента (`tpw.example.org` → `tpw. ...`); одинаковые сокращения
+в списке различаются номерами. Admin видит полные имена. Полные адреса остаются
+в ссылках, QR и callback data: сокращение меняет только отображение.
 
 В карточке выбранного прокси → `Limits` можно задать размер квоты и «Период квоты»:
 `daily`, `weekly`, `monthly` (календарные границы по UTC; telemt 3.5.16).
@@ -311,7 +317,7 @@ Grant `AdGuardAllowEditor` with `/grant vasya AdGuardAllowEditor`. Admin include
 
 Commands work in private messages. Omitting the domain starts an input dialog with `/cancel` and a cancel button. Removal requires confirmation. `/agh_unallow example.com vasya` removes one owner's exception; numeric IDs also support users deleted from the bot. `/agh_unallow example.com all` removes the same domain from every bot-managed section, including your own, in one API write. Without an owner argument only your exception is removed. Other domains and rules outside the bot block remain unchanged.
 
-Rules use `@@||example.com^`, without `$dnsrewrite` or `$important`. Unicode domains are converted to punycode. Both add and removal accept URLs: `https://Example.com:443/path?query#fragment` becomes `example.com`, using the same host normalization as `/add`. Wildcards, multiline input and arbitrary rule syntax are rejected. After adding, `filtering/check_host` checks for remaining blocking; this does not test every client context or clear device DNS caches.
+Rules use `@@||example.com^`, without `$dnsrewrite` or `$important`. Unicode domains are converted to punycode. Both add and removal accept URLs: `https://Example.com:443/path?query#fragment` becomes `example.com`, using the same host normalization as `/add`. Wildcards, multiline input and arbitrary rule syntax are rejected. Saving is verified by re-reading the rules. No immediate `filtering/check_host` probe is made: it may observe older filtering state and does not represent every client context. Device DNS caches are not cleared.
 
 Custom rules contain a `! BEGIN TGBOT ALLOWLIST` / `! END TGBOT ALLOWLIST` block with `! BEGIN USER <telegram_id> name=<name>` / `! END USER <telegram_id>` sections. Telegram ID identifies the owner; the name is a display label updated on the next addition. Ownership tracks authorship, not DNS client scope. Duplicate domains can belong to multiple owners. Revoking a role or disabling a user does not remove existing exceptions.
 

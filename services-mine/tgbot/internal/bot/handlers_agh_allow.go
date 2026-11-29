@@ -3,8 +3,6 @@ package bot
 import (
 	"crypto/rand"
 	"fmt"
-	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -126,7 +124,6 @@ func handleAghAllowInput(ctx *Ctx, arg string, remove bool) {
 		return
 	}
 	reply(ctx.Bot, ctx.ChatID, "Добавлено исключение: "+domain+" и его поддомены. Действует для всех DNS-клиентов.")
-	c.replyAllowCheck(ctx, domain)
 }
 func confirmAghUnallow(ctx *Ctx, token string) {
 	if !aghAllowAccess(ctx) {
@@ -211,17 +208,4 @@ func handleAghAllowList(ctx *Ctx, arg string) {
 		return
 	}
 	sendTextChunks(ctx.Bot, ctx.ChatID, b.String())
-}
-func (c *aghClient) replyAllowCheck(ctx *Ctx, domain string) {
-	var result struct {
-		Reason string `json:"reason"`
-	}
-	err := c.allowAPI(http.MethodGet, "filtering/check_host?name="+url.QueryEscape(domain), nil, &result)
-	if err != nil {
-		reply(ctx.Bot, ctx.ChatID, "Исключение сохранено. Проверить результат фильтрации не удалось.")
-		return
-	}
-	if strings.HasPrefix(result.Reason, "Filtered") {
-		reply(ctx.Bot, ctx.ChatID, "Исключение сохранено, но AdGuard всё ещё сообщает блокировку: "+result.Reason+". Нужна проверка других правил.")
-	}
 }

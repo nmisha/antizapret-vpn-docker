@@ -11,7 +11,7 @@ func handleCallback(bot *tgbotapi.BotAPI, usersStore *UsersStore, store *Store, 
 	ack := tgbotapi.NewCallback(q.ID, "")
 	_, _ = bot.Request(ack)
 
-	if q.From == nil || q.Message == nil {
+	if q.From == nil || q.Message == nil || q.Message.Chat == nil {
 		return
 	}
 	chatID := q.Message.Chat.ID
@@ -57,6 +57,9 @@ func handleCallback(bot *tgbotapi.BotAPI, usersStore *UsersStore, store *Store, 
 		Accounts:   accounts,
 		FromUser:   fromLabel,
 		MessageID:  q.Message.MessageID,
+		IsPrivate:  q.Message.Chat.IsPrivate(),
+		ChatType:   q.Message.Chat.Type,
+		ChatTitle:  q.Message.Chat.Title,
 	}
 
 	data := q.Data

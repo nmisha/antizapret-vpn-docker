@@ -6,6 +6,18 @@ import (
 	"unicode/utf8"
 )
 
+func TestStartShortHelpHasButtons(t *testing.T) {
+	helpTestRegistry(t)
+	bot, ft := newFakeTelegram(t)
+	ctx := &Ctx{Bot: bot, ChatID: 100, TgID: 100, IsPrivate: true, User: User{Roles: map[Role]bool{RoleMtprotoUserControl: true}}}
+	handleStart(ctx, "")
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	if len(ft.texts) != 1 || !strings.Contains(ft.texts[0], "Выбери раздел") || !strings.Contains(ft.markups[0], "help:mtproto") {
+		t.Fatal("short-role start has no section buttons")
+	}
+}
+
 func TestHelpLongUnknownGroup(t *testing.T) {
 	helpTestRegistry(t)
 	for _, input := range []string{strings.Repeat("a", 4000), strings.Repeat("я<&", 1300)} {

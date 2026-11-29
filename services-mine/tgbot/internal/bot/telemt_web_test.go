@@ -193,6 +193,51 @@ func TestMtpWebLinkAndQR(t *testing.T) {
 	if !strings.Contains(ft.texts[0], "tg://webproxy?") || !strings.Contains(ft.texts[0], "отключён") {
 		t.Fatal("missing WEB link or disabled warning")
 	}
+	var markup struct {
+		Rows [][]struct {
+			Text string `json:"text"`
+			URL  string `json:"url"`
+		} `json:"inline_keyboard"`
+	}
+	if err := json.Unmarshal([]byte(ft.markups[0]), &markup); err != nil || len(markup.Rows) != 1 || len(markup.Rows[0]) != 1 {
+		t.Fatal("WEB connect button missing")
+	}
+	button := markup.Rows[0][0]
+	if button.Text != "Подключить" || !strings.HasPrefix(button.URL, "tg://webproxy?") {
+		t.Fatal("incorrect WEB connect button")
+	}
+}
+
+func TestMtpShortLabels(t *testing.T) {
+	if mtpDisplayName("tpw.example.org", false) != "tpw. ..." || mtpDisplayName("tpw.example.org", true) != "tpw.example.org" || mtpDisplayName("alice", false) != "alice" {
+		t.Fatal("wrong display name")
+	}
+	bot, ft := newFakeTelegram(t)
+	ctx := &Ctx{Bot: bot, ChatID: 100, User: User{Roles: map[Role]bool{RoleMtprotoUserControl: true}}}
+	users := []telemtUser{{Username: "tpw.one.example", Enabled: true}, {Username: "tpw.two.example", Enabled: true}}
+	sendMtpUsersList(ctx, users, "mtp:u:p:", false)
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	if strings.Contains(ft.texts[0], "one.example") {
+		t.Fatal("full domain in text")
+	}
+	var markup struct {
+		Rows [][]struct {
+			Text string `json:"text"`
+			Data string `json:"callback_data"`
+		} `json:"inline_keyboard"`
+	}
+	if err := json.Unmarshal([]byte(ft.markups[0]), &markup); err != nil {
+		t.Fatal(err)
+	}
+	if markup.Rows[0][0].Text == markup.Rows[0][1].Text {
+		t.Fatal("short labels collide")
+	}
+	for i, button := range markup.Rows[0] {
+		if strings.Contains(button.Text, "example") || button.Data != "mtp:u:p:"+users[i].Username {
+			t.Fatal("label changed identity or exposed domain")
+		}
+	}
 }
 
 func TestMtpWebAdminScope(t *testing.T) {
