@@ -2,6 +2,20 @@
 
 # AntiZapret VPN in Docker
 
+[![AdGuard Home v1.0.0](https://img.shields.io/badge/AdGuard%20Home-v1.0.0-68BC71?style=flat-square&logo=adguard&logoColor=white)](https://github.com/AdguardTeam/AdGuardHome/releases/tag/v1.0.0)
+[![wg-easy 15.5.0](https://img.shields.io/badge/wg--easy-15.5.0-88171A?style=flat-square&logo=wireguard&logoColor=white)](https://github.com/wg-easy/wg-easy/releases/tag/v15.5.0)
+[![OpenVPN 2.7.9](https://img.shields.io/badge/OpenVPN-2.7.9-EA7E20?style=flat-square&logo=openvpn&logoColor=white)](https://github.com/OpenVPN/openvpn/releases/tag/v2.7.9)
+[![AmneziaWG tools 3.1.20260812](docs/badges/amneziawg.svg)](https://github.com/amnezia-vpn/amneziawg-tools/releases/tag/v3.1.20260812)
+[![zapret2 1.0.7](https://img.shields.io/badge/zapret2-1.0.7-2563EB?style=flat-square)](https://github.com/vernette/ss-zapret2)
+[![CoreDNS 1.15.0](docs/badges/coredns.svg)](https://github.com/coredns/coredns/releases/tag/v1.15.0)
+
+[![Caddy 2.11.9](https://img.shields.io/badge/Caddy-2.11.9-1F88C0?style=flat-square&logo=caddy&logoColor=white)](https://github.com/caddyserver/caddy/releases/tag/v2.11.9)
+[![ocserv 1.6.0](https://img.shields.io/badge/ocserv-1.6.0-16803C?style=flat-square)](https://gitlab.com/openconnect/ocserv/-/tags/1.6.0)
+[![Cloudflare WARP 2026.8.2115.0](https://img.shields.io/badge/Cloudflare%20WARP-2026.8.2115.0-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/download/#linux)
+[![Docktinel 0.3.1](https://img.shields.io/badge/Docktinel-0.3.1-2496ED?style=flat-square)](https://github.com/xtrime-ru/docktinel)
+
+Component versions used in this project.
+
 Antizapret created to redirect only blocked domains to VPN tunnel. Its called split tunneling.
 This repo is based on idea from original [AntiZapret LXD image](https://bitbucket.org/anticensority/antizapret-vpn-container/src/master/)
 
@@ -1265,7 +1279,7 @@ You can define these variables in docker-compose.override.yml file for your need
 - `CLIENT=az-local` - AdGuard ClientID used by dnsmap. Set to `az-world` on the world node.
 - `AZ_SUBNET=14.16.0.0/15` - subnet for virtual addresses of blocked hosts. The world node uses `14.18.0.0/15`.
 - `ROUTES` - container names and their routed addresses/subnets, used to maintain routes between VPN services, DNS and exit nodes.
-- `DOALL_DISABLED=` - skip list generation inside the container. Normally leave unset: init uses a shared `result` owner file so Docker Compose generates lists only once, while Swarm nodes generate them independently on their local volumes.
+- `DOALL_DISABLED=` - skip list generation inside the container. Run one generator per `result` directory. If multiple containers share a directory, set `DOALL_DISABLED=1` on every reader. Swarm nodes with separate local directories can generate lists independently.
 - `IPTABLES_SAVE_DISABLED=` - skip iptables rules restore on startup and save on shutdown.
 - `WARP_ENABLED=0` - set to `1` to route exit-node traffic through Cloudflare WARP.
 - `IPS_URL=` - semicolon-separated URLs with IP prefixes for the local node. The merged result is written to `result/ips.txt`.
@@ -1359,6 +1373,34 @@ You can define these variables in docker-compose.override.yml file for your need
 - `INTERVAL=3h` - blocklist refresh interval.
 - `V4_URL`, `V6_URL` - IPv4/IPv6 blocklists; sources from these networks cannot reach published container ports.
 - `EXCEPTIONS_FILE=` - optional file with exceptions, one per line: `interface destination-IP tcp|udp port[,port...]` (see `services/firewall/exceptions.example`). Blocklisted sources may still reach these published addresses/ports, for example SMTP of a mail server. Addresses and ports are the public ones, as seen before Docker DNAT. An invalid file stops the update and keeps the current rules. Apply changes immediately with `docker exec <firewall-container> /root/block.sh`.
+## Container health
+
+Each supervised container runs a Docktinel daemon. The daemon runs the registered startup and runtime checks, schedules maintenance jobs, and supervises helper processes. It launches their commands as child processes and publishes the results in a local state file.
+
+- **Docker health.** Docker runs `docktinel healthcheck` separately. It reads the daemon's state file and checks that the daemon is alive and still updating it. A fresh `degraded` state passes. Three consecutive counted failures set `unhealthy`. The healthcheck can also stop the application if the daemon exits, its heartbeat expires, or a critical deadline is missed. [Docker healthcheck reference](https://docs.docker.com/reference/dockerfile/#healthcheck)
+- **Restart.** Docktinel stops the application when a required startup task misses its deadline or a runtime check reaches its failure threshold. Compose restarts the container after exit under `restart: unless-stopped`. Swarm can also replace an unhealthy task. The generated Swarm policy retries indefinitely with a 1s delay. An explicit `deploy.restart_policy` takes precedence. [Swarm task replacement](https://docs.docker.com/engine/swarm/how-swarm-mode-works/services/)
+- **Background work.** Docktinel restarts supervised helpers on exit. Failed periodic jobs report `degraded` and retry with backoff.
+- **Route updates.** Where configured, `routes` starts with the container and runs continuously, refreshing routes every 10s by default. If it fails to start or exits, Docktinel retries the helper and the container keeps running.
+
+### Checks and jobs by service
+
+| Service | Startup checks and deadlines | Runtime checks and restart triggers | Background processes and jobs |
+| --- | --- | --- | --- |
+| `az-local`, `az-world` | <ul><li>Wait up to 8m for the dnsmap initialization marker.</li></ul> | <ul><li>Once a minute, `nslookup` must get `127.0.0.1` for `healthcheck.invalid.` from local dnsmap.</li><li>If WARP is enabled, check that it is connected once a minute.</li><li>Three failures in either check trigger a restart.</li><li>dnsmap exit also stops the main process.</li></ul> | <ul><li>`routes`</li><li>API</li><li>iperf3</li><li>dnsmap, started by the startup script.</li><li>`warp-svc`, when WARP is enabled.</li><li>zapret2, when enabled.</li><li>Check for configuration and list changes every 30s.</li><li>Run `doall` every 6h, starting after 6h.</li></ul> |
+| AdGuard | <ul><li>Wait up to 60s for dependency DNS registration, then start with the addresses available.</li><li>Wait up to 5m for initialization.</li><li>Wait up to 5m for the local TCP listener on port 53, within the overall startup budget.</li></ul> | <ul><li>Check the local TCP listener on port 53 once a minute.</li><li>Three consecutive listener failures trigger a restart. Upstream and fallback DNS outages alone do not fail this check.</li></ul> | <ul><li>`routes`.</li><li>Maintenance every 10s.<ul><li>Reconcile client addresses.</li><li>Reinitialize DNS when dependencies change.</li><li>Refresh filters when their configuration changes.</li></ul></li></ul> |
+| CoreDNS | <ul><li>Generate a Corefile from available upstream addresses within 1m.</li><li>Check local HTTP `/health` on port 8080 within 30s.</li></ul> | <ul><li>Check `/health` every 5s.</li><li>Three failures trigger a restart.</li><li>The forwarder checks failing upstreams every 1s.</li><li>Recovered upstreams regain their priority automatically.</li></ul> | <ul><li>Rediscover upstream addresses every 5s.</li><li>Keep the previous Corefile if all addresses are missing.</li><li>Reload when the Corefile changes.</li></ul> |
+| HTTPS | <ul><li>Configure Caddy within 2m.</li><li>Check local HTTP `/healthz` on port 2018 within 30s.</li></ul> | <ul><li>Check `/healthz` every 5s.</li><li>Three failures trigger a restart.</li></ul> | <ul><li>Synchronize the ocserv certificate every 10s.</li><li>Use a fallback certificate when needed.</li><li>Retry after failed Caddy reloads.</li></ul> |
+| WireGuard and AmneziaWG | <ul><li>Wait up to 8m for the initialization marker.</li><li>First-time database setup requests a restart to load the generated settings.</li></ul> | <ul><li>Check the IP-list checksum every 10s.</li><li>One failed check triggers a restart to apply the new routes.</li></ul> | <ul><li>`routes --vpn`.</li><li>Supervise BIRD when `BGP_ENABLE=true`.</li></ul> |
+| OpenVPN | <ul><li>Wait up to 8m for the initialization marker.</li></ul> | <ul><li>Check the blocked-ranges checksum every 10s.</li><li>One failed check triggers a restart to apply the new routes.</li><li>A renewed CRL also requests a restart.</li></ul> | <ul><li>`routes --vpn`</li><li>OpenVPN log follower.</li><li>Rotate logs every 24h.</li><li>Check for CRL renewal every 24h.</li></ul> |
+| OpenConnect (`ocserv`) | <ul><li>Wait for the shared HTTPS certificate, up to 180s by default.</li><li>Wait up to 8m for the initialization marker.</li></ul> | <ul><li>Check the IP-list checksum every 10s.</li><li>Check the active certificate and server identity every 10s.</li><li>Three consecutive failures trigger a restart, including a changed or unavailable certificate.</li></ul> | <ul><li>`routes --vpn`.</li></ul> |
+| OpenVPN UI | <ul><li>Configure SQLite and the UI within 2m.</li><li>Check the local login page within 30s.</li></ul> | <ul><li>Check the login page every 5s.</li><li>Three failures trigger a restart.</li></ul> | — |
+| HTTP/SOCKS proxy (`proxy-local`, `proxy-world`) | <ul><li>Check the local HTTP proxy listener within 30s.</li><li>Check the local SOCKS listener within the same deadline.</li></ul> | <ul><li>Check the HTTP proxy listener every 5s.</li><li>Check the SOCKS listener on the same run.</li><li>Three failures trigger a restart.</li></ul> | <ul><li>`routes --vpn`.</li></ul> |
+| Dashboard | <ul><li>Generate the configuration and set up authentication within 30s.</li><li>Check authenticated local HTTP access to `/config.json` within 30s.</li></ul> | <ul><li>Check `/config.json` every 5s.</li><li>Three failures trigger a restart.</li></ul> | — |
+| File Browser | <ul><li>Check local HTTP `/health` on port 80 within 30s.</li></ul> | <ul><li>Check `/health` every 5s.</li><li>Three failures trigger a restart.</li></ul> | — |
+| Firewall | <ul><li>Restore the last applied IPv4 and IPv6 lists from the node's `firewall-lists` volume or download them within 3m.</li><li>Verify the active ipsets and rules within 30s.</li></ul> | <ul><li>Check the ipset headers every 5s.</li><li>Check the required IPv4/IPv6 rules on the same run and reapply both families from the last working lists if needed.</li><li>Three failed checks trigger a restart.</li></ul> | <ul><li>Refresh both lists every `INTERVAL` (default `3h`, plain numbers are seconds).</li><li>Save each family independently after successful application.</li><li>Failed updates keep the working rules.</li><li>When the container that last applied the rules stops, it removes them.</li></ul> |
+| Cloak | <ul><li>Start `ck-server` under Docker init.</li></ul> | <ul><li>Docker applies the restart policy if the server exits.</li><li>No Docker healthcheck or Docktinel probes are configured.</li></ul> | — |
+
+Inspect Docktinel tasks with `docker exec CONTAINER docktinel status` and Docker probe results with `docker inspect --format '{{json .State.Health}}' CONTAINER`.
 
 ## DNS
 ### Adguard Upstream DNS

@@ -2,8 +2,8 @@
 
 The server and UI use the upstream Docktinel lifecycle. The server Dockerfile
 builds OpenVPN 2.7.9 and takes routes/shared helpers from the upstream antizapret
-runtime. The server image is `nmisha/antizapret-vpn-openvpn:6.12.3`; the UI uses
-`xtrime/antizapret-vpn-openvpn-ui:6.12.2`, matching upstream.
+runtime. The server image is `nmisha/antizapret-vpn-openvpn:6.12.4`; the UI uses
+`nmisha/antizapret-vpn-openvpn-ui:6.12.3`, matching upstream.
 
 The server supervises routes, follows logs, rotates logs daily with seven-day
 retention, and checks CRL renewal daily. CRL renewal requests a Docktinel restart.

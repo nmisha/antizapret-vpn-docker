@@ -13,11 +13,12 @@ chmod +x /root/*.sh
 cd /root
 iptables -N DOCKER-USER
 ip6tables -N DOCKER-USER
+printf '1\n' > /run/antizapret-firewall-generation
 export V4_FILE=/tmp/local4 V6_FILE=/tmp/local6
 export V4_URL=file:///tmp/input4 V6_URL=file:///tmp/input6
 printf '192.0.2.0/24\n' > /tmp/input4
 printf '2001:db8::/32\n' > /tmp/input6
-./refresh.sh
+./refresh.sh --restore
 ./healthcheck.sh
 """
 

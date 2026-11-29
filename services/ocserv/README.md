@@ -1,15 +1,18 @@
 # ocserv
 
 Uses the upstream ocserv 1.6.0 build and Docktinel lifecycle. The Compose image
-is `nmisha/antizapret-vpn-ocserv:6.12.2`; build and publish it before deployment.
+is `nmisha/antizapret-vpn-ocserv:6.12.4`; build and publish it before deployment.
 The routes binary and shared Docktinel helpers come from the upstream
-`xtrime/antizapret-vpn:6.12.2` runtime image.
+`xtrime/antizapret-vpn:6.12.7` runtime image.
 
 HTTPS exports `certificate.crt`, `certificate.key`, `identity` and `identity.type`
 to the shared ocserv certificate directory. Certificate/key pairs are checked
 with the shared certificate cache. Changes to certificates or generated IP lists
 fail the configuration check; Docktinel handles recovery instead of healthcheck
-scripts killing PID 1. Routes are supervised with `watch_routes --vpn`.
+scripts killing PID 1. Three consecutive configuration check failures (checks
+every 10 seconds) trigger recovery, tolerating transient errors. Docktinel 0.3.1
+is launched directly under Docker init; `TINI_KILL_PROCESS_GROUP` is not needed.
+Routes are supervised with `watch_routes --vpn`.
 
 When `VPN_CLIENT_FIREWALL=true`, the fork enables the `az_clients` chain: destinations are limited to the IPv4
 routes from the global and group configurations. This is a server-wide union,
@@ -34,5 +37,4 @@ do not replace building and testing the new ocserv 1.6.0 image or a real VPN log
 `VPN_CLIENT_FIREWALL=true` (or `1`) enables the subnet-wide destination policy
 and blocks forwarded IPv4 ping requests. The default is `false` (`0`): these
 additional restrictions are not installed. Restart/recreate the container after
-changing this setting. With WireGuard filtering enabled, the built-in per-client
-firewall is disabled; with filtering off its saved setting is preserved.
+changing this setting.

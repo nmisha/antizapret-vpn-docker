@@ -142,10 +142,11 @@ func TestFirewallPreservesRulesAndRecovers(t *testing.T) {
 	}
 	f := fixtureWithHost(t, "firewall", `iptables -N DOCKER-USER
 ip6tables -N DOCKER-USER
+iptables -A DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 printf '192.0.2.0/24\n' > /root/blacklist-v4.txt
 printf '2001:db8:1::/48\n' > /root/blacklist-v6.txt
 printf '198.51.100.0/24\n' > /tmp/feed-v4
-exec /usr/local/lib/docktinel/entrypoint /root/entrypoint.sh`, firewallHost(), "V4_FILE=blacklist-v4.txt", "V6_FILE=blacklist-v6.txt", "V4_URL=file:///tmp/feed-v4", "V6_URL=file:///tmp/feed-v6", "INTERVAL=1s")
+exec /root/entrypoint.sh`, firewallHost(), "V4_FILE=blacklist-v4.txt", "V6_FILE=blacklist-v6.txt", "V4_URL=file:///tmp/feed-v4", "V6_URL=file:///tmp/feed-v6", "INTERVAL=1s")
 	f.runtime()
 	f.waitState("degraded")
 	f.mustExec("ipset", "test", "az_firewall_v4", "198.51.100.1")
@@ -183,21 +184,39 @@ printf '203.0.113.0/24\n' > /tmp/feed-v4`)
 	f.waitState("healthy")
 	f.mustExec("ipset", "test", "az_firewall_v4", "203.0.113.1")
 	f.mustExec("docktinel", "healthcheck")
-	state := f.runtime()
-	ctx, cancel = context.WithCancel(t.Context())
-	_, _, _ = f.exec(ctx, "kill", "-TERM", strconv.Itoa(state.Main.PID))
-	cancel()
-	f.waitExit()
+	replacement := fixtureWithHost(t, "firewall", "",
+		firewallHost(), "V4_FILE=blacklist-v4.txt", "V6_FILE=blacklist-v6.txt",
+		"V4_URL=file:///tmp/feed-v4", "V6_URL=file:///tmp/feed-v6")
+	replacement.runtime()
+	// The predecessor can neither take over nor clear the replacement's rules.
+	f.mustExec("/root/refresh.sh", "--restore")
+	f.mustExec("/root/refresh.sh", "--clear")
+	replacement.mustExec("/root/block.sh", "check")
+	replacement.mustExec("ipset", "test", "az_firewall_v4", "203.0.113.1")
+	replacement.mustExec("ipset", "test", "az_firewall_v6", "2001:db8:2::1")
+	// Losing both managed rule sets must not require a container restart.
+	replacement.mustExec("/root/block.sh", "clear")
+	eventually(t, func(ctx context.Context) (bool, error) {
+		_, code, err := replacement.exec(ctx, "sh", "-ec",
+			"/root/block.sh check && ipset test az_firewall_v4 203.0.113.1 && ipset test az_firewall_v6 2001:db8:2::1")
+		return code == 0 && err == nil, err
+	}, func(recovered bool) bool { return recovered })
+	replacement.mustExec("iptables", "-C", "DOCKER-USER", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
+	replacement.mustExec("sh", "-ec", `mkdir -p /tmp/xtables-busy
+printf '#!/bin/sh\nexit 4\n' > /tmp/xtables-busy/iptables
+chmod +x /tmp/xtables-busy/iptables
+if PATH=/tmp/xtables-busy:$PATH /root/refresh.sh --clear; then exit 1; fi
+/root/block.sh check`)
+	replacement.stop()
+	f.mustExec("/root/refresh.sh", "--restore")
 	for _, set := range []string{"az_firewall_v4", "az_firewall_v6"} {
-		ctx, cancel = context.WithCancel(t.Context())
-		_, code, _ = holder.exec(ctx, "ipset", "list", set)
-		cancel()
-		if code == 0 {
-			t.Fatalf("firewall left %s active after shutdown", set)
-		}
+		holder.mustExec("sh", "-ec", `if ipset list "$1"; then exit 1; fi`, "sh", set)
 	}
+	f.stop()
+	holder.mustExec("iptables", "-C", "DOCKER-USER", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
+	holder.mustExec("sh", "-ec", `test -z "$(ip6tables -S DOCKER-USER | grep -- '-A DOCKER-USER')"`)
 
-	recreated := fixtureWithHost(t, "firewall", `exec /usr/local/lib/docktinel/entrypoint /root/entrypoint.sh`,
+	recreated := fixtureWithHost(t, "firewall", "",
 		firewallHost(), "V4_FILE=blacklist-v4.txt", "V6_FILE=blacklist-v6.txt",
 		"V4_URL=file:///tmp/feed-v4", "V6_URL=file:///tmp/feed-v6", "INTERVAL=1s")
 	recreated.runtime()
@@ -205,6 +224,77 @@ printf '203.0.113.0/24\n' > /tmp/feed-v4`)
 	recreated.mustExec("ipset", "test", "az_firewall_v4", "203.0.113.1")
 	recreated.mustExec("ipset", "test", "az_firewall_v6", "2001:db8:2::1")
 	recreated.mustExec("docktinel", "healthcheck")
+}
+
+func TestFirewallDownloadDoesNotBlockCleanup(t *testing.T) {
+	f := fixtureWithHost(t, "firewall", "exec sleep 600", &container.HostConfig{
+		CapAdd: []string{"NET_ADMIN"},
+	})
+	f.mustExec("bash", "-ec", `
+iptables -N DOCKER-USER
+ip6tables -N DOCKER-USER
+printf '1\n' > /run/antizapret-firewall-generation
+printf '192.0.2.0/24\n' > /root/blacklist-v4.txt
+printf '2001:db8:1::/48\n' > /root/blacklist-v6.txt
+printf '198.51.100.0/24\n' > /tmp/feed-v4
+printf '2001:db8:2::/48\n' > /tmp/feed-v6
+export V4_FILE=blacklist-v4.txt V6_FILE=blacklist-v6.txt
+export V4_URL=file:///tmp/feed-v4 V6_URL=file:///tmp/feed-v6
+/root/refresh.sh --restore
+
+mkdir /tmp/mock
+cat > /tmp/mock/curl <<'SH'
+#!/bin/sh
+touch /tmp/downloading
+until [ -f /tmp/resume ]; do sleep 0.05; done
+exec /usr/bin/curl "$@"
+SH
+chmod +x /tmp/mock/curl
+PATH=/tmp/mock:$PATH /root/refresh.sh &
+refresh=$!
+trap 'touch /tmp/resume' EXIT
+timeout 2s sh -c 'until [ -f /tmp/downloading ]; do sleep 0.05; done'
+timeout 2s /root/refresh.sh --clear
+test "$(cat /var/lib/antizapret-firewall/applied-generation)" = '1 cleared'
+
+printf '2\n' > /run/antizapret-firewall-generation
+/root/refresh.sh --restore
+touch /tmp/resume
+wait "$refresh"
+test "$(cat /var/lib/antizapret-firewall/applied-generation)" = '2 active'
+ipset test az_firewall_v4 192.0.2.1
+ipset test az_firewall_v6 2001:db8:1::1
+if ipset test az_firewall_v4 198.51.100.1; then exit 1; fi
+`)
+}
+
+func TestFirewallCleansPartialFirstApply(t *testing.T) {
+	f := fixtureWithHost(t, "firewall", "exec sleep 600", &container.HostConfig{
+		CapAdd: []string{"NET_ADMIN"},
+	})
+	f.mustExec("bash", "-ec", `
+iptables -N DOCKER-USER
+ip6tables -N DOCKER-USER
+iptables -A DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+printf '1\n' > /run/antizapret-firewall-generation
+printf '192.0.2.0/24\n' > /root/blacklist-v4.txt
+printf '2001:db8:1::/48\n' > /root/blacklist-v6.txt
+mkdir /tmp/mock
+cat > /tmp/mock/ip6tables <<'SH'
+#!/bin/sh
+[ "$3" != -I ] || exit 4
+exec /usr/sbin/ip6tables "$@"
+SH
+chmod +x /tmp/mock/ip6tables
+export V4_FILE=blacklist-v4.txt V6_FILE=blacklist-v6.txt
+if PATH=/tmp/mock:$PATH /root/refresh.sh --restore; then exit 1; fi
+test "$(cat /var/lib/antizapret-firewall/applied-generation)" = '1 pending'
+iptables -C AZ-FIREWALL -m set --match-set az_firewall_v4 src -j DROP
+/root/refresh.sh --clear
+test "$(cat /var/lib/antizapret-firewall/applied-generation)" = '1 cleared'
+iptables -C DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+if ipset list az_firewall_v4 || ipset list az_firewall_v6; then exit 1; fi
+`)
 }
 
 func TestAntizapretZapretLoadsBundledRules(t *testing.T) {

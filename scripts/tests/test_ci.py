@@ -29,8 +29,8 @@ class CiTests(unittest.TestCase):
         plan = self.plan(["services/https/files/init.sh"])
         self.assertEqual(plan["services"], ["https"])
         self.assertEqual(set(plan["releases"][0]["tags"]), {
-            "nmisha/antizapret-vpn-https:6.12.3-2", "nmisha/antizapret-vpn-https:latest",
-            "ghcr.io/nmisha/antizapret-vpn-https:6.12.3-2", "ghcr.io/nmisha/antizapret-vpn-https:latest"})
+            "nmisha/antizapret-vpn-https:6.12.4", "nmisha/antizapret-vpn-https:latest",
+            "ghcr.io/nmisha/antizapret-vpn-https:6.12.4", "ghcr.io/nmisha/antizapret-vpn-https:latest"})
 
     def test_pr_dev_and_nonrelease_dispatch_do_not_publish(self):
         for branch, publish in [("", "false"), ("dev", "true"), ("v6", "true")]:
@@ -65,9 +65,9 @@ class CiTests(unittest.TestCase):
         bake = json.loads(result.stdout)
         self.assertIn("https-build-v6-mine-amd64", bake["target"]["https"]["cache-to"][0])
         self.assertEqual(bake["target"]["https"]["contexts"]["antizapret"], "target:shared-runtime")
-        result = subprocess.run([bash, "scripts/docker-build.sh", "--dry-run", "-s", "https", "-v", "6.12.3-2"],
+        result = subprocess.run([bash, "scripts/docker-build.sh", "--dry-run", "-s", "https", "-v", "6.12.4"],
                                 cwd=ROOT, capture_output=True, text=True, check=True)
-        self.assertIn("nmisha/antizapret-vpn-https:6.12.3-2", result.stdout)
+        self.assertIn("nmisha/antizapret-vpn-https:6.12.4", result.stdout)
 
 
 if __name__ == "__main__":

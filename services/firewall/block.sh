@@ -11,8 +11,11 @@ SET_V4="az_firewall_v4"
 SET_V6="az_firewall_v6"
 
 # Serialize runs: a manual `block.sh apply` must not interleave with the periodic update.
-exec 9>/run/antizapret-firewall.lock
-flock 9
+mkdir -p /var/lib/antizapret-firewall
+if [[ "${FIREWALL_LOCK_HELD:-0}" != 1 ]]; then
+    exec 8>>/var/lib/antizapret-firewall/lock
+    flock 8
+fi
 
 # Optional exceptions: "interface destination-IP tcp|udp port[,port...]" per line.
 # Matched against the original destination before Docker DNAT (conntrack), so the
@@ -55,24 +58,42 @@ exception_rules() {
     ' "$file"
 }
 
-# Rules created by the previous version directly in DOCKER-USER. It inserted one
-# ESTABLISHED,RELATED ACCEPT per run and removed one per run, so remove one.
+# Remove legacy direct DROP rules; preserve administrator-owned ACCEPT rules.
 remove_legacy_rules() {
     local cmd="$1" setname="$2"
-    "$cmd" -w -D DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || true
-    while "$cmd" -w -D DOCKER-USER -m set --match-set "$setname" src -j DROP 2>/dev/null; do :; done
+    # Preserve untagged rules owned by Docker/the administrator.
+    while "$cmd" -w 2 -D DOCKER-USER -m set --match-set "$setname" src -j DROP 2>/dev/null; do :; done
+}
+
+# Distinguish an absent rule (1) from an xtables failure (e.g. 4).
+remove_hook() {
+    local cmd=$1 status
+    while :; do
+        status=0
+        "$cmd" -w 2 -C DOCKER-USER "${HOOK[@]}" 2>/dev/null || status=$?
+        case "$status" in
+            0) "$cmd" -w 2 -D DOCKER-USER "${HOOK[@]}" || return $? ;;
+            1) return 0 ;;
+            *) return "$status" ;;
+        esac
+    done
 }
 
 clear() {
     local cmd setname
     for cmd in iptables ip6tables; do
         [ "$cmd" = iptables ] && setname="$SET_V4" || setname="$SET_V6"
-        while "$cmd" -w -D DOCKER-USER "${HOOK[@]}" 2>/dev/null; do :; done
-        "$cmd" -w -F "$CHAIN" 2>/dev/null || true
-        "$cmd" -w -X "$CHAIN" 2>/dev/null || true
+        remove_hook "$cmd" || return $?
+        if "$cmd" -w 2 -S "$CHAIN" >/dev/null 2>&1; then
+            "$cmd" -w 2 -F "$CHAIN" || return $?
+            "$cmd" -w 2 -X "$CHAIN" || return $?
+        fi
         remove_legacy_rules "$cmd" "$setname"
-        ipset destroy "$setname" 2>/dev/null || true
-        ipset destroy "${setname}_next" 2>/dev/null || true
+        for setname in "$setname" "${setname}_next"; do
+            if ipset list -n "$setname" >/dev/null 2>&1; then
+                ipset destroy "$setname" || return $?
+            fi
+        done
     done
 }
 
@@ -138,14 +159,18 @@ ${exceptions}
 -A $CHAIN -m set --match-set $setname src -j DROP
 COMMIT
 EOF
-    "$cmd" -w -C DOCKER-USER "${HOOK[@]}" 2>/dev/null || "$cmd" -w -I DOCKER-USER 1 "${HOOK[@]}"
+    local status=$?
+    (( status == 0 )) || return "$status"
+    "$cmd" -w 2 -C DOCKER-USER "${HOOK[@]}" 2>/dev/null || "$cmd" -w 2 -I DOCKER-USER 1 "${HOOK[@]}" || return $?
     remove_legacy_rules "$cmd" "$setname"
 }
 
-if [ "${1:-apply}" = "clear" ]; then
-    clear
-    exit 0
-fi
+case "${1:-apply}" in
+    clear) clear; exit $? ;;
+    check) exec /root/healthcheck.sh ;;
+    apply) ;;
+    *) echo "Unknown firewall action: $1" >&2; exit 2 ;;
+esac
 
 # An invalid exceptions file stops the update before anything changes.
 if ! exceptions=$(exception_rules); then
@@ -164,10 +189,10 @@ case "${FIREWALL_FAMILY:-both}" in
 esac
 if [ "${FIREWALL_FAMILY:-both}" != 6 ]; then
     refresh_set "$SET_V4" inet "$V4_FILE" || status=1
-    if ipset list -n "$SET_V4" >/dev/null 2>&1; then install_chain iptables "$SET_V4" "$exceptions_v4"; fi
+    if ipset list -n "$SET_V4" >/dev/null 2>&1; then install_chain iptables "$SET_V4" "$exceptions_v4" || status=1; fi
 fi
 if [ "${FIREWALL_FAMILY:-both}" != 4 ]; then
     refresh_set "$SET_V6" inet6 "$V6_FILE" || status=1
-    if ipset list -n "$SET_V6" >/dev/null 2>&1; then install_chain ip6tables "$SET_V6" "$exceptions_v6"; fi
+    if ipset list -n "$SET_V6" >/dev/null 2>&1; then install_chain ip6tables "$SET_V6" "$exceptions_v6" || status=1; fi
 fi
 exit "$status"

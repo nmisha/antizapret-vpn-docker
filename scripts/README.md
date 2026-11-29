@@ -17,6 +17,26 @@ indexes. Additional `services-mine` images are not part of this manifest.
 No secrets are stored in repository files. This change does not publish images
 until the workflow runs with publication enabled.
 
+## Fork image versioning
+
+For fork builds of upstream services, retain the version of the upstream
+service release being integrated and use the `nmisha` Docker Hub namespace.
+The first fork build of each new upstream version has no additional suffix,
+including when it retains existing fork modifications:
+
+| Release | Image tag example |
+| --- | --- |
+| First fork build of upstream `6.12.7` | `nmisha/antizapret-vpn:6.12.7` |
+| Next release with fork changes | `nmisha/antizapret-vpn:6.12.7-1` |
+| Further release with fork changes | `nmisha/antizapret-vpn:6.12.7-2` |
+| First fork build of upstream `6.12.8` | `nmisha/antizapret-vpn:6.12.8` |
+
+Version each service independently. Keep its Compose image tag and
+`versions.json` entry (when present) synchronized, together with applicable
+release documentation and explicit references to that fork image. Do not carry
+an old fork suffix into a new upstream version. Third-party images used directly
+and independently versioned `services-mine` services retain their own versioning.
+
 ## Triggers and publication policy
 
 Pushes and pull requests targeting `v6-mine`, `dev`, or `v<number>` run CI when
@@ -31,8 +51,9 @@ or root Compose rebuild all images. Manifest entries also rebuild when their
 metadata changes. Manual runs and new branches build all images.
 
 Tags come from each manifest version and aliases (`latest`, and `6` for the main
-image). A source-only release push can replace an existing version tag; bump
-`versions.json` when a distinct release version is required. The first workflow
+image). CI can technically replace an existing version tag on a source-only
+release push; for further fork releases, increment the suffix in `versions.json`
+and the corresponding Compose image tag according to the rule above. The first workflow
 change rebuilds all images, bootstrapping the fork's DNS dependency images.
 Later partial builds pin unchanged DNS images from the fork registries by digest.
 
@@ -57,6 +78,22 @@ The local script publishes Docker Hub tags only. CI publishes Docker Hub and
 GHCR after integration tests. Review the dry-run output before local publication.
 
 ## Local checks
+
+### Shared service lifecycle
+
+Services supervised by Docktinel use `0.3.1` in both Dockerfile defaults and
+Compose build arguments. Docker init launches Docktinel directly: the shared
+entrypoint registers tasks first, then runs `exec docktinel exec -- "$@"`.
+The firewall has its own entrypoint and runs `exec docktinel daemon` after task
+registration. Do not restore the older background-daemon/startup sequence or
+`TINI_KILL_PROCESS_GROUP=1` in these services.
+
+Antizapret persists NAT mappings and stops Zapret in a shutdown job; firewall
+cleanup is also a shutdown job and respects generation ownership. Cloak runs
+under Docker init without Docktinel. Independently maintained `services-mine`
+images are outside this runtime migration.
+
+### CI planning checks
 
 ```sh
 python -m pip install PyYAML==6.0.3

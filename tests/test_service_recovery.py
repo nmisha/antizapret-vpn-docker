@@ -18,7 +18,8 @@ class RecoveryTests(unittest.TestCase):
 docktinel() {{ printf '%s\\n' "$*"; }}
 watch_routes() {{ :; }}
 wait_initialized() {{ :; }}
-source /source/{service}/docktinel.sh
+# Keep the final exec inside the mock so registration can be inspected offline.
+source <(sed 's/^exec docktinel /docktinel /' /source/{service}/{"entrypoint.sh" if service == "firewall" else "docktinel.sh"})
 """], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         return [shlex.split(line) for line in result.stdout.splitlines()]
@@ -53,8 +54,9 @@ source /source/{service}/docktinel.sh
         tasks = self.tasks("firewall")
         startup = self.task(tasks, "initial-rules")
         self.assertIn("restart-container", startup)
-        self.assertEqual(startup[-1], "/root/initialize.sh")
+        self.assertEqual(startup[-2:], ["/root/refresh.sh", "--restore"])
         refresh = self.task(tasks, "refresh-lists")
         self.assertEqual(refresh[-1], "/root/refresh.sh")
         self.assertNotIn("restart-container", refresh)
-        self.assertEqual(self.task(tasks, "live")[-1], "/root/healthcheck.sh")
+        self.assertEqual(self.task(tasks, "live")[-2:], ["/root/refresh.sh", "--check"])
+        self.assertEqual(self.task(tasks, "clear-rules")[-2:], ["/root/refresh.sh", "--clear"])

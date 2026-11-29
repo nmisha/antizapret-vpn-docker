@@ -1,7 +1,7 @@
 # WireGuard and AmneziaWG
 
 The Dockerfile and base Compose use upstream wg-easy 15.5.0, AmneziaWG tools
-and Docktinel. The image is `nmisha/antizapret-vpn-wireguard:6.12.2`; build and
+and Docktinel. The image is `nmisha/antizapret-vpn-wireguard:6.12.3`; build and
 publish it before deployment. The routes binary and shared lifecycle helpers
 come from the upstream antizapret runtime image.
 

@@ -81,12 +81,12 @@ ens3 2001:db8::10 udp 443
 
 ```sh
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t nmisha/antizapret-vpn-firewall:6.12.2 --push services/firewall
+  -t nmisha/antizapret-vpn-firewall:6.12.4 --push services/firewall
 ```
 
 ## Lifecycle and persistent cache
 
-The upstream Docktinel entrypoint supervises startup, readiness, liveness and
+The firewall entrypoint uses Docktinel 0.3.1 to supervise startup, readiness, liveness and
 periodic refreshes. The custom `AZ-FIREWALL` chain and `EXCEPTIONS_FILE` are kept.
 The local `firewall-lists` volume stores `/var/lib/antizapret-firewall/v4` and `v6`.
 Each family is downloaded, applied and cached independently. A failed family
@@ -98,7 +98,17 @@ are fallback sources. Readiness requires populated sets and both custom chains.
 without removing active rules. Run `/root/refresh.sh` to retry downloads now,
 or `/root/refresh.sh --restore` to reapply cached lists and current exceptions.
 The old background loop and its 30-second retry schedule have been replaced.
-Graceful shutdown still clears the custom rules and sets.
+Graceful shutdown clears the custom rules and sets only if this container still
+owns the applied generation. All rule mutations use the shared cache lock;
+downloads run outside that lock and recheck generation ownership before applying.
+A superseded container cannot restore or clear its replacement's rules.
+`/root/refresh.sh --check` restores both families from their separate caches after
+rule loss without requiring a container restart. An untagged administrator-owned
+`ESTABLISHED,RELATED ACCEPT` rule is preserved.
+
+Use `refresh.sh` for normal updates and recovery. `block.sh` is a low-level tool:
+it takes the shared lock, but a direct invocation does not enforce generation
+ownership. The `healthcheck.sh` helper only checks rules; it never changes them.
 
 The integration checks use real iptables/ipset in an isolated network namespace,
 never the host namespace:
