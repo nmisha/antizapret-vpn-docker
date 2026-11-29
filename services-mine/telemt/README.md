@@ -57,7 +57,7 @@ Telegram-клиент ──443, SNI=<ваш домен>──▶ https (local, 
 
    ```sh
    docker compose build telemt          # локально на world-ноде
-   # или собрать где угодно и docker push nmisha/antizapret-vpn-telemt:3.5.16-1
+   # или собрать где угодно и docker push nmisha/antizapret-vpn-telemt:3.5.17-1
    ```
 
 3. В `docker-compose.override.yml`:

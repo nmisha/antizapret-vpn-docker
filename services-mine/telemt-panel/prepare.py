@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tomllib
 
-IMAGE = "ghcr.io/amirotin/telemt_panel:1.0.0-rc.3"
+IMAGE = "ghcr.io/amirotin/telemt_panel:1.0.0-rc.4"
 
 
 def main():
