@@ -14,6 +14,9 @@ services:
           - linux/arm64
     hostname: adguard.antizapret
     restart: unless-stopped
+    labels:
+      crowdsec.enable: "true"
+      crowdsec.labels.type: "adguardhome"
     init: true
     cap_add:
       - NET_ADMIN

@@ -5,6 +5,9 @@ services:
     restart: unless-stopped
 #    hostname: dashboard.antizapret
     hostname: authelia
+    labels:
+      crowdsec.enable: "true"
+      crowdsec.labels.type: "authelia"
 #    network_mode: host
     # networks:
     #   - antizapret5_default
