@@ -9,7 +9,8 @@ import (
 
 var reDomain = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
-func normalizeDomain(input string) (string, error) {
+// domainHostInput removes URL decorations before domain validation.
+func domainHostInput(input string) string {
 	s := strings.TrimSpace(input)
 	s = strings.ToLower(s)
 
@@ -26,6 +27,11 @@ func normalizeDomain(input string) (string, error) {
 
 	s = strings.TrimPrefix(s, ".")
 	s = strings.TrimSuffix(s, ".")
+	return s
+}
+
+func normalizeDomain(input string) (string, error) {
+	s := domainHostInput(input)
 
 	if s == "" {
 		return "", errors.New("пустой домен")

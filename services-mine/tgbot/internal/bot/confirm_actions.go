@@ -63,6 +63,9 @@ func handleConfirmCallback(ctx *Ctx, data string) bool {
 	payload, _ := url.QueryUnescape(payloadEsc)
 
 	switch kind {
+	case "agh:unallow":
+		confirmAghUnallow(ctx, payload)
+		return true
 	case "wg:delete":
 		peerID := strings.TrimSpace(payload)
 		if !ctx.User.Has(RoleAdmin) {

@@ -5,6 +5,9 @@ import "sync"
 type ConvMode string
 
 const (
+	ConvAghAllowInput         ConvMode = "agh_allow_input"
+	ConvAghUnallowInput       ConvMode = "agh_unallow_input"
+	ConvAghUnallowConfirm     ConvMode = "agh_unallow_confirm"
 	ConvNone                  ConvMode = ""
 	ConvSupportAwaitText      ConvMode = "support_await_text"
 	ConvNetDNSAwaitDomain     ConvMode = "net_dns_await_domain"

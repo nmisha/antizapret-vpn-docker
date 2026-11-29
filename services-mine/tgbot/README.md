@@ -287,3 +287,25 @@ OpenVPN), MTProto-прокси (telemt), списки доменов, DNS Guard,
 | `/log_on` | Admin | включить логирование (оба) |
 | `/settings` | Admin | настройки бота (логирование, отключение ответов) |
 | `/log_tail <N>` | Admin | настроить сколько строк показывает /log |
+
+
+### AdGuard DNS filtering exceptions
+
+Grant `AdGuardAllowEditor` with `/grant vasya AdGuardAllowEditor`. Admin includes this permission.
+
+| Command | Action |
+|---|---|
+| `/agh_allow [domain]` | Allow a domain and its subdomains for all DNS clients |
+| `/agh_unallow [domain] [owner or all]` | Remove your exception; Admin can select an owner by name or Telegram ID, or use `all` |
+| `/agh_allowlist` | List your exceptions |
+| `/agh_allowlist all` | List all sections and owner IDs (Admin only) |
+
+Commands work in private messages. Omitting the domain starts an input dialog with `/cancel` and a cancel button. Removal requires confirmation. `/agh_unallow example.com vasya` removes one owner's exception; numeric IDs also support users deleted from the bot. `/agh_unallow example.com all` removes the same domain from every bot-managed section, including your own, in one API write. Without an owner argument only your exception is removed. Other domains and rules outside the bot block remain unchanged.
+
+Rules use `@@||example.com^`, without `$dnsrewrite` or `$important`. Unicode domains are converted to punycode. Both add and removal accept URLs: `https://Example.com:443/path?query#fragment` becomes `example.com`, using the same host normalization as `/add`. Wildcards, multiline input and arbitrary rule syntax are rejected. After adding, `filtering/check_host` checks for remaining blocking; this does not test every client context or clear device DNS caches.
+
+Custom rules contain a `! BEGIN TGBOT ALLOWLIST` / `! END TGBOT ALLOWLIST` block with `! BEGIN USER <telegram_id> name=<name>` / `! END USER <telegram_id>` sections. Telegram ID identifies the owner; the name is a display label updated on the next addition. Ownership tracks authorship, not DNS client scope. Duplicate domains can belong to multiple owners. Revoking a role or disabling a user does not remove existing exceptions.
+
+Uses `AGH_HOST`, `AGH_PORT`, `AGH_LOGIN`, `AGH_PASSWORD` and optional `AGH_SCHEME`. Interactive API requests time out after 20 seconds. Before each write, the complete previous rules array is backed up to `agh-user-rules-backup.json` beside `USERS_FILE`; this directory must be writable (normally `/data`).
+
+Bot writes are serialized, rules are re-read before writing, and the result is verified even after HTTP errors. Malformed managed blocks stop writes. AdGuard replaces the complete rules array, so simultaneous manual saves in its web UI can still cause a race. Run one bot replica. No AdGuard restart or filter refresh is needed.

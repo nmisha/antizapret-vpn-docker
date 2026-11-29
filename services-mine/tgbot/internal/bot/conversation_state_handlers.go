@@ -22,6 +22,16 @@ func handleConversationStateIfAny(ctx *Ctx, fullText, cmd, _ string) bool {
 	}
 
 	switch st.Mode {
+	case ConvAghAllowInput, ConvAghUnallowInput:
+		if strings.HasPrefix(strings.TrimSpace(fullText), "/") {
+			reply(ctx.Bot, ctx.ChatID, "Введи домен обычным сообщением или /cancel.")
+			return true
+		}
+		handleAghAllowInput(ctx, fullText, st.Mode == ConvAghUnallowInput)
+		return true
+	case ConvAghUnallowConfirm:
+		reply(ctx.Bot, ctx.ChatID, "Подтверди удаление кнопкой или /cancel.")
+		return true
 	case ConvNetDNSAwaitDomain:
 		if strings.HasPrefix(strings.TrimSpace(fullText), "/") {
 			reply(ctx.Bot, ctx.ChatID, "Введи домен обычным сообщением или /cancel.")

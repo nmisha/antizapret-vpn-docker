@@ -7,6 +7,7 @@ import (
 )
 
 func RegisterDomainHandlers(reg *CommandRegistry) {
+	RegisterAdGuardAllowHandlers(reg)
 	reg.Command(CommandSpec{Cmd: "/add", Args: "<domain>", Desc: "добавить домен в твою секцию", Section: secDomains, NeedAny: []Role{RoleDomainEditor}}, handleAdd,
 		RequireNonEmptyArg("Укажи домен: /add example.com"),
 	)

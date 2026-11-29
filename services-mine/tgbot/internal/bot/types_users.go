@@ -9,6 +9,7 @@ import (
 type Role string
 
 const (
+	RoleAdGuardAllowEditor Role = "AdGuardAllowEditor"
 	RoleDomainEditor       Role = "DomainEditor"
 	RoleDomainManager      Role = "DomainManager"
 	RoleServiceManager     Role = "ServiceManager" // renamed from Manager
@@ -77,6 +78,8 @@ func normalizeName(s string) string {
 func normalizeRoleString(s string) (Role, error) {
 	r := strings.ToLower(strings.TrimSpace(s))
 	switch r {
+	case strings.ToLower(string(RoleAdGuardAllowEditor)):
+		return RoleAdGuardAllowEditor, nil
 	case strings.ToLower(string(RoleDomainEditor)):
 		return RoleDomainEditor, nil
 	case strings.ToLower(string(RoleDomainManager)):

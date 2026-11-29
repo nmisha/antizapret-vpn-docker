@@ -7,6 +7,7 @@ var roleCatalog = []struct {
 	Role Role
 	Desc string
 }{
+	{RoleAdGuardAllowEditor, "Управление своими исключениями DNS-фильтрации AdGuard."},
 	{RoleAdmin, "Полный доступ ко всем командам и разделам."},
 	{RoleDomainManager, "Управление доменами: добавление и удаление, в том числе вне своей секции."},
 	{RoleDomainEditor, "Управление доменами в своей секции в рамках разрешений."},
