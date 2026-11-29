@@ -29,3 +29,11 @@ type Ctx struct {
 	MessageEntities []tgbotapi.MessageEntity
 	ArgEntities     []tgbotapi.MessageEntity
 }
+
+// Keep message and callback chat metadata identical for every feature.
+func (ctx *Ctx) setChat(chat *tgbotapi.Chat) {
+	ctx.ChatID = chat.ID
+	ctx.IsPrivate = chat.IsPrivate()
+	ctx.ChatType = chat.Type
+	ctx.ChatTitle = chat.Title
+}

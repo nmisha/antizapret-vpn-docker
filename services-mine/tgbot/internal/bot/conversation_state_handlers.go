@@ -22,6 +22,31 @@ func handleConversationStateIfAny(ctx *Ctx, fullText, cmd, _ string) bool {
 	}
 
 	switch st.Mode {
+	case ConvDomainRequestInput:
+		if strings.HasPrefix(strings.TrimSpace(fullText), "/") {
+			reply(ctx.Bot, ctx.ChatID, "Введи домен или ссылку обычным сообщением либо /cancel.")
+			return true
+		}
+		handleDomainRequestInput(ctx, fullText, st.Draft)
+		return true
+	case ConvDomainRequestReply:
+		if !ctx.User.Has(RoleAdmin) || !ctx.IsPrivate {
+			clearConv(ctx.ChatID, ctx.TgID)
+			reply(ctx.Bot, ctx.ChatID, "Действие доступно только Admin в личных сообщениях.")
+			return true
+		}
+		if strings.HasPrefix(strings.TrimSpace(fullText), "/") {
+			reply(ctx.Bot, ctx.ChatID, "Напиши ответ обычным сообщением или /cancel.")
+			return true
+		}
+		text := strings.TrimSpace(fullText)
+		if text == "" || len([]rune(text)) > 2000 {
+			reply(ctx.Bot, ctx.ChatID, "Ответ должен содержать от 1 до 2000 символов.")
+			return true
+		}
+		clearConv(ctx.ChatID, ctx.TgID)
+		decideDomainRequest(ctx, st.TargetName, st.Draft, text)
+		return true
 	case ConvAghAllowInput, ConvAghUnallowInput:
 		if strings.HasPrefix(strings.TrimSpace(fullText), "/") {
 			reply(ctx.Bot, ctx.ChatID, "Введи домен обычным сообщением или /cancel.")
@@ -29,7 +54,7 @@ func handleConversationStateIfAny(ctx *Ctx, fullText, cmd, _ string) bool {
 		}
 		handleAghAllowInput(ctx, fullText, st.Mode == ConvAghUnallowInput)
 		return true
-	case ConvAghUnallowConfirm:
+	case ConvAghUnallowConfirm, ConvDomainDeleteConfirm:
 		reply(ctx.Bot, ctx.ChatID, "Подтверди удаление кнопкой или /cancel.")
 		return true
 	case ConvNetDNSAwaitDomain:

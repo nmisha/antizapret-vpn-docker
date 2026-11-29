@@ -51,6 +51,9 @@ func Run(register func(reg *CommandRegistry)) error {
 		return err
 	}
 	bot.Debug = false
+	if err := configureBotMenu(bot); err != nil {
+		log.Printf("Telegram command menu setup failed: %v", err)
+	}
 
 	log.Printf("Bot authorized as @%s", bot.Self.UserName)
 	log.Printf("Users file: %s", usersFile)
@@ -110,7 +113,7 @@ func (h *updateHandler) handleUpdate(update tgbotapi.Update) {
 		return
 	}
 
-	if update.Message == nil || update.Message.From == nil {
+	if update.Message == nil || update.Message.From == nil || update.Message.Chat == nil {
 		return
 	}
 
@@ -159,14 +162,6 @@ func (h *updateHandler) handleUpdate(update tgbotapi.Update) {
 	}
 	setChatUserLabel(chatID, label)
 
-	isPriv := update.Message.Chat != nil && update.Message.Chat.IsPrivate()
-	chatType := ""
-	chatTitle := ""
-	if update.Message.Chat != nil {
-		chatType = update.Message.Chat.Type
-		chatTitle = update.Message.Chat.Title
-	}
-
 	// global disable for non-admin
 	s := getSettingsCached()
 	if !s.BotEnabledForUsers && !user.Has(RoleAdmin) {
@@ -185,14 +180,12 @@ func (h *updateHandler) handleUpdate(update tgbotapi.Update) {
 		UsersStore:      usersStore,
 		Domains:         store,
 		Accounts:        accountsStore,
-		IsPrivate:       isPriv,
-		ChatType:        chatType,
-		ChatTitle:       chatTitle,
 		FromUser:        fromLabel,
 		MessageText:     text,
 		MessageEntities: update.Message.Entities,
 		ArgEntities:     argEntities,
 	}
+	ctx.setChat(update.Message.Chat)
 
 	// A new command leaves the previous private input flow; /cancel is answered here.
 	if resetPrivateFlowsOnCommand(ctx, text, cmd) {

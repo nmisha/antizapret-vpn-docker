@@ -11,10 +11,14 @@ func TestStartShortHelpHasButtons(t *testing.T) {
 	bot, ft := newFakeTelegram(t)
 	ctx := &Ctx{Bot: bot, ChatID: 100, TgID: 100, IsPrivate: true, User: User{Roles: map[Role]bool{RoleMtprotoUserControl: true}}}
 	handleStart(ctx, "")
+	handleHelp(ctx, "")
 	ft.mu.Lock()
 	defer ft.mu.Unlock()
-	if len(ft.texts) != 1 || !strings.Contains(ft.texts[0], "Выбери раздел") || !strings.Contains(ft.markups[0], "help:mtproto") {
+	if len(ft.texts) != 2 || !strings.Contains(ft.texts[0], "Выбери раздел") || !strings.Contains(ft.markups[0], "help:mtproto") {
 		t.Fatal("short-role start has no section buttons")
+	}
+	if ft.texts[0] != ft.texts[1] || ft.markups[0] != ft.markups[1] {
+		t.Fatal("start and help diverged")
 	}
 }
 
@@ -57,13 +61,13 @@ func helpTestRegistry(t *testing.T) *CommandRegistry {
 	return reg
 }
 
-func TestHelpShortListStaysFlat(t *testing.T) {
+func TestHelpAllShortListStaysFlat(t *testing.T) {
 	helpTestRegistry(t)
 	bot, ft := newFakeTelegram(t)
 	ctx := &Ctx{Bot: bot, ChatID: 400, TgID: 400, IsPrivate: true,
 		User: User{Roles: map[Role]bool{RoleWgUserControl: true, RoleWgStats: true, RoleMtprotoUserControl: true, RoleDomainEditor: true}}}
 
-	handleHelp(ctx, "")
+	handleHelp(ctx, "all")
 	got := ft.lastText()
 	if len(ft.sent()) != 1 || strings.Contains(got, "Выбери раздел") || !strings.Contains(got, "/wg_profiles") || !strings.Contains(got, "/mtproto") {
 		t.Fatalf("short help: %d messages, %q", len(ft.sent()), got)

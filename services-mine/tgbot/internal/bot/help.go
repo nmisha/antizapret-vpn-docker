@@ -55,9 +55,6 @@ func helpForUser(u User) string {
 	return b.String()
 }
 
-// Up to this many commands /help shows one full list; more get an index of groups.
-const helpFullListMax = 20
-
 // Telegram rejects messages over 4096 characters; keep a margin for HTML.
 const helpScreenMaxRunes = 4000
 
@@ -194,8 +191,8 @@ var helpBackKeyboard = tgbotapi.NewInlineKeyboardMarkup(
 	tgbotapi.NewInlineKeyboardRow(tgbotapi.NewInlineKeyboardButtonData("← Разделы", helpCbPrefix+"index")),
 )
 
-// showHelp answers /help [group]: the full list for short help, otherwise an index of groups
-// or the requested group. In a callback (ctx.MessageID set) it edits the menu in place.
+// showHelp answers /start and /help with the same index, independent of role count.
+// Only /help all renders the full list. Callbacks edit the menu in place.
 func showHelp(ctx *Ctx, arg string) {
 	if gCmdRegistry == nil {
 		reply(ctx.Bot, ctx.ChatID, helpForUser(ctx.User))
@@ -203,12 +200,7 @@ func showHelp(ctx *Ctx, arg string) {
 	}
 	key := strings.ToLower(strings.TrimSpace(arg))
 	groups := helpGroupsForUser(gCmdRegistry, ctx.User)
-	total := 0
-	for _, g := range groups {
-		total += g.Count
-	}
-
-	if key == "all" || (key == "" && total <= helpFullListMax) {
+	if key == "all" {
 		replyHTMLChunks(ctx.Bot, ctx.ChatID, helpForUser(ctx.User))
 		return
 	}

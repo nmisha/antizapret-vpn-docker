@@ -82,7 +82,7 @@ func handleHelp(ctx *Ctx, arg string) {
 
 // handleStart ignores the /start payload (Telegram deep links) and shows the help index.
 func handleStart(ctx *Ctx, _ string) {
-	showHelp(ctx, "index")
+	handleHelp(ctx, "")
 }
 
 func handleUsers(ctx *Ctx, _ string) {

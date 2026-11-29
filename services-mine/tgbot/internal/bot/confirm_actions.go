@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"crypto/rand"
 	"fmt"
 	"net/url"
 	"strings"
@@ -16,8 +17,9 @@ const confirmCbPrefix = "confirm:"
 
 func sendConfirm(ctx *Ctx, prompt string, kind string, payload string) {
 	if kind == "domain:del" {
-		handleConfirmCallback(ctx, confirmCbPrefix+kind+":"+url.QueryEscape(payload))
-		return
+		token := rand.Text()
+		setConv(ctx.ChatID, ctx.TgID, ConvState{Mode: ConvDomainDeleteConfirm, Draft: payload, SearchPrefix: token})
+		payload = token
 	}
 
 	cb := confirmCbPrefix + kind + ":" + url.QueryEscape(payload)
@@ -127,7 +129,18 @@ func handleConfirmCallback(ctx *Ctx, data string) bool {
 		return true
 
 	case "domain:del":
-		d := strings.TrimSpace(payload)
+		if !ctx.User.Has(RoleDomainEditor) {
+			clearConv(ctx.ChatID, ctx.TgID)
+			reply(ctx.Bot, ctx.ChatID, needAnyDeniedText([]Role{RoleDomainEditor}))
+			return true
+		}
+		st, ok := getConv(ctx.ChatID, ctx.TgID)
+		if !ok || st.Mode != ConvDomainDeleteConfirm || st.SearchPrefix != payload {
+			reply(ctx.Bot, ctx.ChatID, "Подтверждение устарело. Повтори /del.")
+			return true
+		}
+		clearConv(ctx.ChatID, ctx.TgID)
+		d := strings.TrimSpace(st.Draft)
 		if d == "" {
 			reply(ctx.Bot, ctx.ChatID, "Пустой домен.")
 			return true

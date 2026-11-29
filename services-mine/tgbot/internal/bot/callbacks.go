@@ -57,10 +57,8 @@ func handleCallback(bot *tgbotapi.BotAPI, usersStore *UsersStore, store *Store, 
 		Accounts:   accounts,
 		FromUser:   fromLabel,
 		MessageID:  q.Message.MessageID,
-		IsPrivate:  q.Message.Chat.IsPrivate(),
-		ChatType:   q.Message.Chat.Type,
-		ChatTitle:  q.Message.Chat.Title,
 	}
+	ctx.setChat(q.Message.Chat)
 
 	data := q.Data
 
@@ -79,6 +77,10 @@ func handleCallback(bot *tgbotapi.BotAPI, usersStore *UsersStore, store *Store, 
 			clearPrivatePendings(tgID)
 		}
 		reply(bot, chatID, "Ок, отменил.")
+		return
+	}
+	if strings.HasPrefix(data, "dreq:") {
+		handleDomainRequestCallback(ctx, strings.TrimPrefix(data, "dreq:"))
 		return
 	}
 
@@ -113,7 +115,6 @@ func handleCallback(bot *tgbotapi.BotAPI, usersStore *UsersStore, store *Store, 
 			reply(bot, chatID, "AccountsStore не настроен.")
 			return
 		}
-		ctx.IsPrivate = true
 		handleAccountsCallback(bot, ctx, data)
 		return
 	}
@@ -132,45 +133,38 @@ func handleCallback(bot *tgbotapi.BotAPI, usersStore *UsersStore, store *Store, 
 			reply(bot, chatID, "AccountsStore не настроен.")
 			return
 		}
-		ctx.IsPrivate = true
 		handleAccountsAdminCallback(ctx, data)
 		return
 	}
 
 	// wg name-based disambiguation callbacks
 	if strings.HasPrefix(data, wgNameCbPrefix) {
-		ctx.IsPrivate = q.Message.Chat != nil && q.Message.Chat.IsPrivate()
 		handleWgNameCallback(ctx, data)
 		return
 	}
 
 	if strings.HasPrefix(data, awgNameCbPrefix) {
-		ctx.IsPrivate = q.Message.Chat != nil && q.Message.Chat.IsPrivate()
 		handleAwgNameCallback(ctx, data)
 		return
 	}
 
 	if strings.HasPrefix(data, ovpnNameCbPrefix) {
-		ctx.IsPrivate = q.Message.Chat != nil && q.Message.Chat.IsPrivate()
 		handleOvpnNameCallback(ctx, data)
 		return
 	}
 
 	// wg profiles callbacks
 	if strings.HasPrefix(data, wgCbPrefix) {
-		ctx.IsPrivate = q.Message.Chat != nil && q.Message.Chat.IsPrivate()
 		handleWgCallback(ctx, data)
 		return
 	}
 
 	if strings.HasPrefix(data, awgCbPrefix) {
-		ctx.IsPrivate = q.Message.Chat != nil && q.Message.Chat.IsPrivate()
 		handleAwgCallback(ctx, data)
 		return
 	}
 
 	if strings.HasPrefix(data, ovpnCbPrefix) {
-		ctx.IsPrivate = q.Message.Chat != nil && q.Message.Chat.IsPrivate()
 		handleOvpnCallback(ctx, data)
 		return
 	}
@@ -181,13 +175,11 @@ func handleCallback(bot *tgbotapi.BotAPI, usersStore *UsersStore, store *Store, 
 	}
 
 	if strings.HasPrefix(data, usrCbPrefix) {
-		ctx.IsPrivate = q.Message.Chat != nil && q.Message.Chat.IsPrivate()
 		handleUsersAdminCallback(ctx, data)
 		return
 	}
 
 	if strings.HasPrefix(data, mtpCbPrefix) {
-		ctx.IsPrivate = q.Message.Chat != nil && q.Message.Chat.IsPrivate()
 		handleMtprotoCallback(ctx, data)
 		return
 	}

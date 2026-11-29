@@ -5,6 +5,9 @@ import "sync"
 type ConvMode string
 
 const (
+	ConvDomainDeleteConfirm   ConvMode = "domain_delete_confirm"
+	ConvDomainRequestInput    ConvMode = "domain_request_input"
+	ConvDomainRequestReply    ConvMode = "domain_request_reply"
 	ConvAghAllowInput         ConvMode = "agh_allow_input"
 	ConvAghUnallowInput       ConvMode = "agh_unallow_input"
 	ConvAghUnallowConfirm     ConvMode = "agh_unallow_confirm"
