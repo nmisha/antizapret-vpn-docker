@@ -196,6 +196,55 @@ tgbot:
 Прокси с именем длиннее 40 символов в боте не показываются (лимит Telegram на callback data),
 ими управляет `telemt-users.sh`.
 
+## Вход Telemt WEB
+
+Укажите `TELEMT_WEB_DOMAIN=webproxy.example.com` в `environment` сервиса `https`
+в рабочем Compose override и направьте DNS домена на ноду с Caddy. Генератор
+создаёт SNI-маршрут с публичного TCP/443 на внутренний TLS-вход Caddy и
+проксирует запросы на `telemt.antizapret:18080` без Authelia. Для этого домена
+достаточно одной переменной, Caddy управляет сертификатом в обычном режиме.
+
+В рабочем `config-mine/telemt/config.toml` на ноде Telemt добавьте слушатель
+к существующим `[[server.listeners]]`:
+
+```toml
+[[server.listeners]]
+ip = "0.0.0.0"
+port = 18080
+transport = "web"
+proxy_protocol = false
+web_client_ip_source = "x_forwarded_for"
+web_trusted_proxy_cidrs = ["10.200.0.0/24"]
+```
+
+Используйте подсеть overlay вашего стека, если она отличается. Добавьте
+пользователя `web-test` в существующий `[access.users]` с секретом из
+`openssl rand -hex 16`. Добавьте настройку WEB, указав публичный IP Caddy:
+
+```toml
+[web]
+enabled = true
+carrier = "https"
+
+[[web.vhosts]]
+host = "webproxy.example.com"
+public_addr = "203.0.113.10:443"
+
+[web.vhosts.decoy]
+mode = "static_directory"
+directory = "/etc/telemt/web-decoy"
+
+[[web.vhosts.profiles]]
+user = "web-test"
+secret_mode = "dd"
+```
+
+Поместите читаемый для UID 65532 `index.html` в `config-mine/telemt/web-decoy/`.
+После применения Compose и перезапуска Telemt откройте HTTPS-адрес, чтобы
+проверить сертификат, затем импортируйте `tg://webproxy?server=webproxy.example.com&secret=dd<секрет>`
+в клиент с поддержкой WEB. Подробности в
+[руководстве Telemt 3.5.17](https://github.com/telemt/telemt/blob/3.5.17/docs/WEB/WEB_PROXY.ru.md).
+
 ## Не проверено на реальных нодах
 
 Для 3.5.16 локально проверены сборка образа `3.5.16-1`, генерация конфига,

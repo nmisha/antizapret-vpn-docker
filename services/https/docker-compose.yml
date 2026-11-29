@@ -4,7 +4,7 @@ services:
     command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
     init: true
     restart: unless-stopped
-    image: nmisha/antizapret-vpn-https:6.12.3
+    image: nmisha/antizapret-vpn-https:6.12.3-2
     stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "docktinel", "healthcheck", "--startup-grace", "10m"]
@@ -61,6 +61,7 @@ services:
       # PROXY_VHOST_N=name:domain:internal_hostname:internal_port (protected by Authelia).
       # With SNI routing, also route each domain to 127.0.0.1:PROXY_HTTPS_PORT:proxy-v2.
       - PROXY_VHOST_1=
+      - TELEMT_WEB_DOMAIN=
       # Optional shared account mapping for the same PROXY_VHOST_N index.
       # Both values must be set together. Other authenticated users keep their login.
       - PROXY_VHOST_SHARED_GROUP_1=

@@ -44,13 +44,13 @@ workflow; do not remove it while keeping the integration job.
 
 ```sh
 # Preview commands; nothing is built or pushed.
-scripts/docker-build.sh --dry-run -s https -v 6.12.3
+scripts/docker-build.sh --dry-run -s https -v 6.12.3-2
 
 # Build and publish after logging in with docker login.
-scripts/docker-build.sh -s https -v 6.12.3
+scripts/docker-build.sh -s https -v 6.12.3-2
 
 # Override the local destination namespace explicitly.
-DOCKERHUB_NAMESPACE=my-account scripts/docker-build.sh --dry-run -s https -v 6.12.3
+DOCKERHUB_NAMESPACE=my-account scripts/docker-build.sh --dry-run -s https -v 6.12.3-2
 ```
 
 The local script publishes Docker Hub tags only. CI publishes Docker Hub and

@@ -37,6 +37,7 @@ HAS_CERT_SITE=0
 VHOSTS=""
 VHOST_DOMAINS=""
 AUTHELIA_DOMAIN=""
+TELEMT_WEB_HOST=""
 
 validate_ipv4() {
     printf '%s\n' "$1" | awk -F. '
@@ -144,6 +145,21 @@ EOF
 
         counter=$((counter + 1))
     done
+
+    if [ -n "${TELEMT_WEB_DOMAIN:-}" ]; then
+        TELEMT_WEB_HOST=$(normalize_domain "$TELEMT_WEB_DOMAIN")
+        case " $seen_sni_names " in
+            *" $TELEMT_WEB_HOST "*)
+                echo "[ERROR] TELEMT_WEB_DOMAIN already has an SNI_ROUTE_N: $TELEMT_WEB_HOST" >&2
+                exit 1 ;;
+        esac
+        if [ "$HTTPS_PORT" -eq 443 ]; then
+            echo "[ERROR] TELEMT_WEB_DOMAIN requires PROXY_HTTPS_PORT to differ from 443" >&2
+            exit 1
+        fi
+        SNI_ROUTES=$(printf '%s\n%s:127.0.0.1:%s:v2' "$SNI_ROUTES" "$TELEMT_WEB_HOST" "$HTTPS_PORT")
+        SNI_ROUTING=1
+    fi
 
     default_value="${SNI_DEFAULT_ROUTE:-}"
     if [ -n "$default_value" ]; then
@@ -334,6 +350,9 @@ register_vhost_domain() {
 }
 
 get_vhosts() {
+    if [ -n "${TELEMT_WEB_DOMAIN:-}" ]; then
+        register_vhost_domain "$TELEMT_WEB_HOST"
+    fi
     if [ -n "${PROXY_AUTHELIA_DOMAIN:-}" ]; then
         AUTHELIA_DOMAIN=$(normalize_domain "$PROXY_AUTHELIA_DOMAIN")
         register_vhost_domain "$AUTHELIA_DOMAIN"
@@ -705,6 +724,25 @@ EOF
 #echo cat "$CONFIG_FILE"
 }
 
+add_telemt_web_site() {
+    [ -n "$TELEMT_WEB_HOST" ] || return 0
+    cat <<EOF >>"$CONFIG_FILE"
+
+$TELEMT_WEB_HOST:$HTTPS_PORT {
+EOF
+    write_vhost_tls_policy "$TELEMT_WEB_HOST"
+    cat <<EOF >>"$CONFIG_FILE"
+  reverse_proxy http://telemt.antizapret:18080 {
+    header_up Host $TELEMT_WEB_HOST
+    header_up X-Forwarded-For {http.request.remote.host}
+    transport http {
+      versions 1.1
+    }
+  }
+}
+EOF
+}
+
 add_http_redirect() {
     if echo "$SNI_ROUTES" | grep -q "^$PROXY_HOST:127\.0\.0\.1:$HTTPS_PORT:"; then
         redirect_target="https://{host}{uri}"
@@ -795,6 +833,7 @@ main() {
     generate_authelia_proxy   # add authelia proxy
     add_services_to_config
     add_services_to_config domain
+    add_telemt_web_site
     add_ocserv_certificate_site
     add_sni_certificate_sites
     cat <<'EOF' >>"$CONFIG_FILE"

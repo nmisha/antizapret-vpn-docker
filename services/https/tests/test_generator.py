@@ -60,6 +60,22 @@ def walk(value):
 
 
 class GeneratorTests(unittest.TestCase):
+    def test_telemt_web_route(self):
+        config = self.config(DOMAINS | {
+            "TELEMT_WEB_DOMAIN": "proxy-web.example.org",
+            "PROXY_CERT_MODE": "selfsigned",
+        })
+        routes = [node for node in walk(config)
+                  if node.get("dial") == "telemt.antizapret:18080"]
+        self.assertEqual(len(routes), 1)
+        proxies = [node for node in walk(config)
+                   if routes[0] in node.get("upstreams", [])]
+        self.assertEqual(proxies[0]["headers"]["request"]["set"]["X-Forwarded-For"],
+                         ["{http.request.remote.host}"])
+        self.assertEqual(proxies[0]["transport"]["versions"], ["1.1"])
+        self.assertTrue(any(node.get("sni") == ["proxy-web.example.org"]
+                            for node in walk(config)))
+
     def test_certificate_static_page(self):
         extra = {
             "SNI_CERT_1": "proxy.example.org:/data/telemt",

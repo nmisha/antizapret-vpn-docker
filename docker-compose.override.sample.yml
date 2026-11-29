@@ -11,6 +11,8 @@ services:
       # SNI_ROUTE_N=sni:upstream_hostname:upstream_port:none|proxy-v1|proxy-v2
       - SNI_ROUTE_1=dashboard.example.com:127.0.0.1:444:proxy-v2
       - SNI_ROUTE_2=vpn.example.com:ocserv.antizapret:443:proxy-v2
+      # Optional Telemt WEB listener on the overlay. Its SNI route is generated automatically.
+      # - TELEMT_WEB_DOMAIN=webproxy.example.com
       # Optional catch-all. Leave empty to reject unmatched/no-SNI connections.
       - SNI_DEFAULT_ROUTE=
       # Ask Caddy to manage and export additional certificates.

@@ -66,6 +66,7 @@ site is emitted. Explicit HTTP redirects preserve the URI and use public port 44
 | `SNI_ROUTE_N=domain:host:port:mode` | TCP-маршрут по имени SNI. Сам по себе не создаёт HTTPS-сайт и не запрашивает сертификат. |
 | `PROXY_DOMAIN` + `PROXY_SERVICE_N=name:port:host:upstream_port` | HTTPS-сайт на основном домене и указанном порту, с проверкой Authelia и HTTP-проксированием к приложению. |
 | `PROXY_VHOST_N=name:domain:host:upstream_port` | HTTPS-сайт отдельного домена на `PROXY_HTTPS_PORT`, с проверкой Authelia и HTTP-проксированием. |
+| `TELEMT_WEB_DOMAIN=domain` | Отдельный HTTPS-вход Telemt WEB. Генерирует SNI-маршрут и сайт, который передаёт запросы на `telemt.antizapret:18080`. |
 | `PROXY_AUTHELIA_DOMAIN` | Отдельный HTTPS-сайт портала Authelia без проверки `forward_auth` самого себя. |
 | `SNI_CERT_N=domain:/output/directory` | Автоматизацию сертификата домена и экспорт файлов внутри контейнера `https`. Если сайта ещё нет, добавляется HTTPS-сайт с ответом 204. |
 | `SNI_CERT_STATIC_N=true` | Вместо 204 отдаёт встроенную статическую страницу для соответствующего `SNI_CERT_N`. Применяется только к отдельному сертификатному сайту, без Authelia; существующие dashboard/vhost-сайты не меняет. По умолчанию `false`. |
@@ -235,6 +236,6 @@ Self-signed fallback certificates are renewed when less than a day remains.
 SNI routing, virtual hosts, shared identities and certificate-only pages remain
 available with the existing environment variables.
 
-The Compose image is `nmisha/antizapret-vpn-https:6.12.3`. Build and publish the
+The Compose image is `nmisha/antizapret-vpn-https:6.12.3-2`. Build and publish the
 modified image before deployment; the registry tag alone does not include local
 changes.
