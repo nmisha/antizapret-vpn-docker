@@ -42,7 +42,7 @@ class WireguardTests(unittest.TestCase):
         self.run_case(r"""
 sqlite3 /etc/wireguard/wg-easy.db "PRAGMA foreign_keys=ON; UPDATE interfaces_table SET name='existing0';"
 export VPN_CLIENT_FIREWALL=true
-export WG_INTERFACE=vpn1 WG_MTU=1337 MTU=1280 EXPERIMENTAL_AWG=true JC=4 JMIN=30 JMAX=90
+export WG_INTERFACE=vpn1 MTU=1337 EXPERIMENTAL_AWG=true JC=4 JMIN=30 JMAX=90
 bash /source/init.sh
 test -f /tmp/node-started
 test -f /dev/shm/.wireguard_started

@@ -32,7 +32,7 @@ if [[ ! "$WG_INTERFACE" =~ ^[a-zA-Z0-9_=+.-]{1,15}$ ]]; then
     echo "Error: Invalid interface name: $WG_INTERFACE" >&2
     exit 1
 fi
-export MTU=${WG_MTU:-${MTU:-1280}}
+export MTU=${MTU:-1280}
 export AZ_SUBNET=${AZ_SUBNET:-"14.16.0.0/14"}
 WG_DEFAULT_DNS_VALUE="${WG_DEFAULT_DNS:-14.16.0.1}"
 

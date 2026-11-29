@@ -112,7 +112,7 @@
     {
       "name": "wireguard",
       "repository": "antizapret-vpn-wireguard",
-      "version": "6.12.3",
+      "version": "6.12.3-1",
       "source": "services/wireguard",
       "compose": "docker-compose.base.yml",
       "target": "base",

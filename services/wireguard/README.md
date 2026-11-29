@@ -1,7 +1,7 @@
 # WireGuard and AmneziaWG
 
 The Dockerfile and base Compose use upstream wg-easy 15.5.0, AmneziaWG tools
-and Docktinel. The image is `nmisha/antizapret-vpn-wireguard:6.12.3`; build and
+and Docktinel. The image is `nmisha/antizapret-vpn-wireguard:6.12.3-1`; build and
 publish it before deployment. The routes binary and shared lifecycle helpers
 come from the upstream antizapret runtime image.
 
@@ -9,7 +9,7 @@ come from the upstream antizapret runtime image.
 - `WG_INTERFACE` is validated and used in PostUp/PostDown. Database updates target
   the existing interface row, allowing wg-easy to rename it after initialization.
 - A failed or invalid public IPv4 lookup preserves the saved endpoint host.
-- `WG_MTU` takes precedence over `MTU`; the fallback is 1280.
+- `MTU` sets the interface and client MTU; the default is 1280.
 - When `VPN_CLIENT_FIREWALL=true`, the fork enables the subnet-wide `az_clients` policy generated from
   `WG_ALLOWED_IPS`, with established connections allowed and other destinations
   rejected. It is not a per-client policy. IPv4 ICMP echo requests are dropped
