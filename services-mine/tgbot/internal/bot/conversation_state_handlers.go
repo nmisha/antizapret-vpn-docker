@@ -22,6 +22,9 @@ func handleConversationStateIfAny(ctx *Ctx, fullText, cmd, _ string) bool {
 	}
 
 	switch st.Mode {
+	case ConvPersonalMenu:
+		reply(ctx.Bot, ctx.ChatID, "Выбери пункты кнопками и нажми «Сохранить» или /cancel.")
+		return true
 	case ConvDomainRequestInput:
 		if strings.HasPrefix(strings.TrimSpace(fullText), "/") {
 			reply(ctx.Bot, ctx.ChatID, "Введи домен или ссылку обычным сообщением либо /cancel.")

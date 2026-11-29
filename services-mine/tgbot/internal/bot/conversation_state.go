@@ -5,6 +5,7 @@ import "sync"
 type ConvMode string
 
 const (
+	ConvPersonalMenu          ConvMode = "personal_menu"
 	ConvDomainDeleteConfirm   ConvMode = "domain_delete_confirm"
 	ConvDomainRequestInput    ConvMode = "domain_request_input"
 	ConvDomainRequestReply    ConvMode = "domain_request_reply"

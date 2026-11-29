@@ -61,6 +61,10 @@ func handleCallback(bot *tgbotapi.BotAPI, usersStore *UsersStore, store *Store, 
 	ctx.setChat(q.Message.Chat)
 
 	data := q.Data
+	if strings.HasPrefix(data, "menu:") {
+		handlePersonalMenuCallback(ctx, strings.TrimPrefix(data, "menu:"))
+		return
+	}
 
 	// log callback as incoming
 	if gLogger != nil {

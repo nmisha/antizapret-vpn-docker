@@ -180,6 +180,7 @@ func helpIndexKeyboard(groups []helpGroupView) tgbotapi.InlineKeyboardMarkup {
 		}
 		rows = append(rows, row)
 	}
+	rows = append(rows, tgbotapi.NewInlineKeyboardRow(tgbotapi.NewInlineKeyboardButtonData("⚙️ Настроить меню", "menu:open")))
 	return tgbotapi.NewInlineKeyboardMarkup(rows...)
 }
 

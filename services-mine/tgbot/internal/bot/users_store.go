@@ -10,8 +10,9 @@ import (
 )
 
 type UsersStore struct {
-	Path string
-	mu   sync.Mutex
+	Path        string
+	mu          sync.Mutex
+	menuChanged chan struct{}
 }
 
 func (us *UsersStore) SetGuardNotifyByID(tgID int64, enabled bool) (User, error) {
@@ -133,7 +134,16 @@ func (us *UsersStore) saveUnlocked(list []User) error {
 	if err := os.WriteFile(tmp, b, 0644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, us.Path)
+	if err := os.Rename(tmp, us.Path); err != nil {
+		return err
+	}
+	if us.menuChanged != nil {
+		select {
+		case us.menuChanged <- struct{}{}:
+		default:
+		}
+	}
+	return nil
 }
 
 func (us *UsersStore) GetByID(tgID int64) (User, bool, error) {

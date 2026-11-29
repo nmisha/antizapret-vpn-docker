@@ -9,6 +9,7 @@ import (
 )
 
 func RegisterAdminHandlers(reg *CommandRegistry) {
+	RegisterPersonalMenuHandlers(reg)
 	// help
 	reg.Command(CommandSpec{Cmd: "/start", Desc: "показать справку", Section: secQuickStart}, handleStart)
 	reg.Command(CommandSpec{Cmd: "/help", Args: "[раздел|all]", Desc: "показать эту справку", Section: secQuickStart}, handleHelp)

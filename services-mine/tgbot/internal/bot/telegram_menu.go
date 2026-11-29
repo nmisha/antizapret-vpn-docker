@@ -2,8 +2,8 @@ package bot
 
 import tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 
-// The client menu is deliberately role-neutral. Authorized commands are shown
-// by the registry in /start and /help, with the same checks at execution time.
+// Public fallback for chats without a personalized command scope. Registered
+// users receive their selected, role-filtered menu through startUserMenuSync.
 func configureBotMenu(bot *tgbotapi.BotAPI) error {
 	commands := []tgbotapi.BotCommand{
 		{Command: "start", Description: "Открыть меню бота"},

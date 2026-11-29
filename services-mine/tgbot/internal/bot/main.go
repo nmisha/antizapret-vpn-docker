@@ -79,6 +79,8 @@ func Run(register func(reg *CommandRegistry)) error {
 	register(reg)
 
 	ValidateHelpCoverage(reg)
+	stopMenuSync := startUserMenuSync(bot, usersStore, reg)
+	defer stopMenuSync()
 
 	u := tgbotapi.NewUpdate(0)
 	u.Timeout = 60
