@@ -328,6 +328,13 @@ func sendMtpUserActions(ctx *Ctx, client *telemtClient, u telemtUser, admin bool
 	name := u.Username
 
 	var rows [][]tgbotapi.InlineKeyboardButton
+	prefix := "mtp:u:x:"
+	if admin {
+		prefix = "mtp:a:x:"
+	}
+	webRow := tgbotapi.NewInlineKeyboardRow(tgbotapi.NewInlineKeyboardButtonData("WEB Link + QR", prefix+"wlink:"+name))
+	webRow = append(webRow, tgbotapi.NewInlineKeyboardButtonData("WEB доступ", prefix+"web:"+name))
+	rows = append(rows, webRow)
 	if admin {
 		toggle := tgbotapi.NewInlineKeyboardButtonData("Disable", "mtp:a:x:off:"+name)
 		if !u.Enabled {
@@ -335,7 +342,7 @@ func sendMtpUserActions(ctx *Ctx, client *telemtClient, u telemtUser, admin bool
 		}
 		rows = append(rows,
 			tgbotapi.NewInlineKeyboardRow(
-				tgbotapi.NewInlineKeyboardButtonData("Link + QR", "mtp:a:x:link:"+name),
+				tgbotapi.NewInlineKeyboardButtonData("MTProto Link + QR", "mtp:a:x:link:"+name),
 				tgbotapi.NewInlineKeyboardButtonData("Limits", "mtp:a:x:lim:"+name),
 			),
 			tgbotapi.NewInlineKeyboardRow(
@@ -355,7 +362,7 @@ func sendMtpUserActions(ctx *Ctx, client *telemtClient, u telemtUser, admin bool
 	} else {
 		rows = append(rows,
 			tgbotapi.NewInlineKeyboardRow(
-				tgbotapi.NewInlineKeyboardButtonData("Link + QR", "mtp:u:x:link:"+name),
+				tgbotapi.NewInlineKeyboardButtonData("MTProto Link + QR", "mtp:u:x:link:"+name),
 				tgbotapi.NewInlineKeyboardButtonData("New secret", "mtp:u:x:rot:"+name),
 			),
 			tgbotapi.NewInlineKeyboardRow(

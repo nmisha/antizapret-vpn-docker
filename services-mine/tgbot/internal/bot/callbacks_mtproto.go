@@ -20,6 +20,8 @@ func handleMtprotoCallback(ctx *Ctx, data string) {
 	}
 
 	switch {
+	case strings.HasPrefix(data, "mtp:u:we:") || strings.HasPrefix(data, "mtp:u:wd:"):
+		handleMtpWebChange(ctx, client, strings.TrimPrefix(data, "mtp:u:"), false)
 	case data == "mtp:u:back":
 		handleMtproto(ctx, "")
 
@@ -43,10 +45,14 @@ func handleMtprotoCallback(ctx *Ctx, data string) {
 			return
 		}
 		switch act {
+		case "web":
+			sendMtpWebMenu(ctx, client, u, false)
+		case "wlink":
+			sendMtpWebLinks(ctx, client, u)
 		case "link":
 			sendMtpLink(ctx, u)
 		case "rot":
-			sendConfirm(ctx, "Выпустить новый секрет для "+name+"? Старая ссылка перестанет работать на всех устройствах.", "mtp:u:rotate", name)
+			sendConfirm(ctx, "Выпустить новый секрет для "+name+"? Старые MTProto- и WEB-ссылки перестанут работать на всех устройствах.", "mtp:u:rotate", name)
 		default:
 			reply(ctx.Bot, ctx.ChatID, "Неизвестное действие.")
 		}
@@ -75,6 +81,8 @@ func handleMtprotoAdminCallback(ctx *Ctx, client *telemtClient, data string) {
 	}
 
 	switch {
+	case strings.HasPrefix(data, "we:") || strings.HasPrefix(data, "wd:"):
+		handleMtpWebChange(ctx, client, data, true)
 	case data == "scope:my":
 		showScope(wgAdminScope{Mode: wgScopeMy})
 	case data == "scope:all":
@@ -145,6 +153,10 @@ func handleMtprotoAdminCallback(ctx *Ctx, client *telemtClient, data string) {
 		switch act {
 		case "link":
 			sendMtpLink(ctx, u)
+		case "wlink":
+			sendMtpWebLinks(ctx, client, u)
+		case "web":
+			sendMtpWebMenu(ctx, client, u, true)
 		case "lim":
 			sendMtpLimitsMenu(ctx, client, u)
 		case "on", "off":
@@ -164,7 +176,7 @@ func handleMtprotoAdminCallback(ctx *Ctx, client *telemtClient, data string) {
 				sendMtpLimitsMenu(ctx, client, fresh)
 			}
 		case "rot":
-			sendConfirm(ctx, "Выпустить новый секрет для "+name+"? Старая ссылка перестанет работать на всех устройствах.", "mtp:a:rotate", name)
+			sendConfirm(ctx, "Выпустить новый секрет для "+name+"? Старые MTProto- и WEB-ссылки перестанут работать на всех устройствах.", "mtp:a:rotate", name)
 		case "del":
 			// Button from messages sent before removal of delete.
 			reply(ctx.Bot, ctx.ChatID, "Удаление прокси — в telemt-panel: она заодно убирает своё правило автосброса, историю и WEB-профили. В боте можно отключить прокси (Disable).")
@@ -239,7 +251,7 @@ func handleMtpConfirm(ctx *Ctx, kind, name string) {
 			replyServiceError(ctx, "MTProto", "Не удалось сменить секрет", err)
 			return
 		}
-		reply(ctx.Bot, ctx.ChatID, "OK: новый секрет выпущен, старая ссылка больше не работает.")
+		reply(ctx.Bot, ctx.ChatID, "OK: новый секрет выпущен. Старые MTProto- и WEB-ссылки больше не работают. Новую WEB-ссылку можно получить кнопкой WEB Link + QR.")
 		sendMtpLink(ctx, refreshMtpUserLinks(client, u))
 	default:
 		reply(ctx.Bot, ctx.ChatID, "Неизвестное подтверждение: "+kind)

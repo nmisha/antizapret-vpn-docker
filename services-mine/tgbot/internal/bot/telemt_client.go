@@ -20,6 +20,8 @@ import (
 var telemtUserNameRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
 type telemtLinks struct {
+	Classic    []string `json:"classic"`
+	Secure     []string `json:"secure"`
 	TLS        []string `json:"tls"`
 	TLSDomains []struct {
 		Domain string `json:"domain"`
@@ -100,54 +102,63 @@ func newTelemtClientFromEnv() (*telemtClient, error) {
 
 // do sends a request and decodes the "data" field of the response envelope into out (if not nil).
 func (c *telemtClient) do(method, path string, body any, out any) error {
+	_, err := c.doRevision(method, path, body, out, "")
+	return err
+}
+
+func (c *telemtClient) doRevision(method, path string, body any, out any, revision string) (string, error) {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return err
+			return "", err
 		}
 		rd = bytes.NewReader(b)
 	}
 	req, err := http.NewRequest(method, c.BaseURL+path, rd)
 	if err != nil {
-		return err
+		return "", err
 	}
 	req.Header.Set("Authorization", c.Token)
+	if revision != "" {
+		req.Header.Set("If-Match", revision)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	var env struct {
-		OK    bool            `json:"ok"`
-		Data  json.RawMessage `json:"data"`
-		Error *struct {
+		Revision string          `json:"revision"`
+		OK       bool            `json:"ok"`
+		Data     json.RawMessage `json:"data"`
+		Error    *struct {
 			Code    string `json:"code"`
 			Message string `json:"message"`
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return fmt.Errorf("telemt API: HTTP %d: %s", resp.StatusCode, truncate(strings.TrimSpace(string(raw)), 500))
+		return "", fmt.Errorf("telemt API: HTTP %d: %s", resp.StatusCode, truncate(strings.TrimSpace(string(raw)), 500))
 	}
 	if !env.OK || resp.StatusCode >= 300 {
 		e := &telemtAPIError{Status: resp.StatusCode}
 		if env.Error != nil {
 			e.Code, e.Message = env.Error.Code, env.Error.Message
 		}
-		return e
+		return "", e
 	}
 	if out == nil {
-		return nil
+		return env.Revision, nil
 	}
-	return json.Unmarshal(env.Data, out)
+	return env.Revision, json.Unmarshal(env.Data, out)
 }
 
 // telemtAPIError is an error envelope (or a non-2xx status) returned by the telemt API.
