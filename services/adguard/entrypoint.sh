@@ -98,6 +98,9 @@ AZ_WORLD_CLIENT_IDS="$AZ_WORLD_CLIENT_IDS" \
 COREDNS_HOST="$COREDNS_HOST" \
 yq -i '
     (.dns.upstream_dns[] | select(. == "coredns")) = "coredns.antizapret" |
+    (.clients.persistent[] | select(.name == "az-local" or .name == "az-world" or .name == "coredns") |
+        .upstreams[]? | select(. == "[/themoviedb.org/tmdb.org/tmdb-image-prod.b-cdn.net/]https://1.1.1.1/dns-query")) =
+        "[/themoviedb.org/tmdb.org/tmdb-image-prod.b-cdn.net/]https://9.9.9.9/dns-query" |
     .dns.upstream_timeout = "5s" |
     .dns.fallback_dns = (.dns.fallback_dns // []) |
     (.dns.fallback_dns | select(length == 0)) = ["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"] |

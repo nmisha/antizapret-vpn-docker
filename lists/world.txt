@@ -43,14 +43,28 @@ x.ai
 manus.im
 
 #Antropic / Claude
+ant.dev
 anthropic.com
+anthropic.team
+antspace.dev # https://github.com/AprilNEA/reverse-engineering-claude-code-antspace
+chatbotclaude.com
 clau.de
 claude.ai
+claude.app
 claude.com
+claude.dev
+claude.new
+claude.site
+claude.design
+claudeacademy.com
 claudemcpclient.com
 claudemcpcontent.com
+claudepages.dev
+claudestudio.com
 claudeusercontent.com
 servd-anthropic-website.b-cdn.net
+http-intake.logs.us5.datadoghq.com
+o1158394.ingest.us.sentry.io
 
 # OpenAI
 chat.com
@@ -319,6 +333,8 @@ reverb.com
 spotify.com
 theins.ru
 meduza.io
+themoviedb.org
+tmdb.org
 
 # rutracker
 t-ru.org

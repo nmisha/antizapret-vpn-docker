@@ -11,7 +11,7 @@
 
 [![Caddy 2.11.9](https://img.shields.io/badge/Caddy-2.11.9-1F88C0?style=flat-square&logo=caddy&logoColor=white)](https://github.com/caddyserver/caddy/releases/tag/v2.11.9)
 [![ocserv 1.6.0](https://img.shields.io/badge/ocserv-1.6.0-16803C?style=flat-square)](https://gitlab.com/openconnect/ocserv/-/tags/1.6.0)
-[![Cloudflare WARP 2026.8.2115.0](https://img.shields.io/badge/Cloudflare%20WARP-2026.8.2115.0-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/download/#linux)
+[![Cloudflare WARP 2026.9.3927.0](https://img.shields.io/badge/Cloudflare%20WARP-2026.9.3927.0-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/download/#linux)
 [![Docktinel 0.3.1](https://img.shields.io/badge/Docktinel-0.3.1-2496ED?style=flat-square)](https://github.com/xtrime-ru/docktinel)
 
 Версии компонентов, используемых в проекте.
@@ -137,7 +137,7 @@ https://t.me/antizapret_support
 2. CoreDNS последовательно опрашивает VPN-узлы: `az-world` → `az-local` в Swarm или только `az-local` в односерверном Compose.
 3. Каждый узел выхода обращается к AdGuard со своим ClientID. Совпавшее доменное правило включает VPN-маршрутизацию; иначе `dnsmap` разрешает имя через `az-resolver` и проверяет полученные IPv4-адреса по правилам ASN и организаций.
 4. При совпадении `dnsmap` выделяет виртуальные IPv4-адреса и создаёт правила DNAT к реальным адресам. Пулы по умолчанию: `14.16.0.0/15` для локального узла и `14.18.0.0/15` для зарубежного.
-5. CoreDNS возвращает VPN-адреса либо обычный DNS-ответ, если ни один узел выхода не дал совпадения. `finalize force_resolve` также проверяет CNAME-цели через ту же цепочку маршрутизации.
+5. CoreDNS опрашивает доступные узлы по порядку. При отказе по правилу маршрутизации запрос переходит к следующему серверу. При сетевом таймауте клиент получает `SERVFAIL`, пока фоновые проверки не исключат недоступный узел.
 6. VPN-клиенты направляют виртуальные адреса через туннель. Явные IP/CIDR-списки могут дополнительно создавать маршруты для реальных адресов. См. [Правила маршрутизации: include, exclude и ASN](#правила-маршрутизации-include-exclude-и-asn).
 
 
@@ -675,12 +675,12 @@ docker service logs --since 10m --tail 200 --timestamps antizapret_az-world
 ```text
 antizapret_coredns.1.…@az-local | [INFO] 10.200.0.33:51045 - 47063 "A IN example.com. udp 52 false 1232" NOERROR qr,rd,ra,ad 94 0.071461249s
 antizapret_az-local.1.…@az-local | Request: [10.200.0.33:38244] (udp) / 'example.com.' (A)
-antizapret_az-local.1.…@az-local | Reply: [10.200.0.33:38244] (udp) / 'example.com.' (A) / SERVFAIL
+antizapret_az-local.1.…@az-local | Reply: [10.200.0.33:38244] (udp) / 'example.com.' (A) / REFUSED
 antizapret_az-world.1.…@az-world | Request: [10.200.0.33:43260] (udp) / 'example.com.' (A)
 antizapret_az-world.1.…@az-world | Reply: [10.200.0.33:43260] (udp) / 'example.com.' (A) / RRs: A,A
 ```
 
-Ищите DNS-строки `Request:` / `Reply:` и записи CoreDNS, а не только HTTP-запросы `/config-md5/`. В проекте логирование DNS включено по умолчанию. `SERVFAIL` от `az-local` или `az-world` может быть штатным ответом, если домен не соответствует правилам этого узла: CoreDNS переходит к следующему upstream. При успешном ответе `az-world` тот же запрос не обязан появляться у `az-local`.
+Ищите DNS-строки `Request:` / `Reply:` и записи CoreDNS, а не только HTTP-запросы `/config-md5/`. В проекте логирование DNS включено по умолчанию. `REFUSED` от `az-local` или `az-world` может быть штатным ответом, если домен не соответствует правилам этого узла: CoreDNS переходит к следующему upstream. При успешном ответе `az-world` тот же запрос не обязан появляться у `az-local`.
 
 Чтобы проверить каждый сервер отдельно, выполните на **хосте, где запущен контейнер AdGuard** (обычно `az-local`):
 
@@ -766,104 +766,91 @@ docker exec "$ADGUARD_ID" ping -c 4 -W 2 az-world.antizapret
 
 ## Алгоритм разрешения DNS
 
-Схемы показывают IPv4-запросы (`A`). Конфигурация AdGuard по умолчанию отключает ответы AAAA; `dnsmap` также возвращает пустые ответы на запросы `AAAA` и `HTTPS`. ClientID `az-local`, `az-world` и `az-resolver` позволяют AdGuard применять разные правила и upstream к внутренним запросам.
+Схемы показывают IPv4-запросы (`A`). AdGuard использует ClientID `az-local`, `az-world` и `az-resolver`, чтобы применять разные правила и upstream к внутренним запросам. Конфигурация AdGuard по умолчанию отключает ответы `AAAA`.
 
 ### Docker Swarm
 
 ```mermaid
 flowchart TB
-    client["VPN-клиент"] -->|DNS-запрос| adguard["AdGuard Home"]
-    adguard -->|Блокировка| deny["Ответ блокировки"]
-    adguard -->|Адресный upstream| external["Внешний DNS"]
-    adguard --> core["CoreDNS"]
-    core --> world
-    world["az-world: dnsmap<br/>домены / ASN"]
-    world -->|Домен или ASN| worldip["14.18.0.0/15<br/>DNAT"]
-    world -->|SERVFAIL| local
-    local["az-local: dnsmap<br/>домены / ASN"]
-    local -->|Домен или ASN| localip["14.16.0.0/15<br/>DNAT"]
-    local -->|SERVFAIL| retry["AdGuard: client=coredns"]
-    retry -->|Обычный upstream| external
-    classDef service fill:#1e293b,stroke:#64748b,color:#f8fafc
-    classDef exit fill:#312e81,stroke:#a5b4fc,color:#ffffff
-    classDef mapped fill:#115e59,stroke:#5eead4,color:#ffffff
-    class adguard,core,retry,external service
-    class local,world exit
-    class localip,worldip mapped
+    client["VPN-клиент"] --> adguard["AdGuard Home"]
+    adguard -->|Блокировка| blocked["Ответ блокировки"]
+    adguard -->|Upstream для домена| external["Внешний DNS"]
+    adguard -->|Обычный запрос| core["CoreDNS"]
+    core --> world["az-world (dnsmap)"]
+    world -->|Совпал домен или ASN| world_ip["VPN-адрес: 14.18.0.0/15"]
+    world -->|REFUSED или узел исключён| local_exit["az-local (dnsmap)"]
+    local_exit -->|Совпал домен или ASN| local_ip["VPN-адрес: 14.16.0.0/15"]
+    local_exit -->|REFUSED или узел исключён| direct_dns["Прямой DNS через AdGuard (клиент coredns)"]
+    direct_dns --> external
+    adguard -.->|Сбой основного upstream| fallback_dns["Резервный DNS AdGuard"]
 ```
 
 ### Один сервер (Docker Compose)
 
 ```mermaid
 flowchart TB
-    client["VPN-клиент"] -->|DNS-запрос| adguard["AdGuard Home"]
-    adguard -->|Блокировка| deny["Ответ блокировки"]
-    adguard -->|Адресный upstream| external["Внешний DNS"]
-    adguard --> core["CoreDNS"]
-    core --> local
-    local["az-local: dnsmap<br/>домены / ASN"]
-    local -->|Домен или ASN| localip["14.16.0.0/15<br/>DNAT"]
-    local -->|SERVFAIL| retry["AdGuard: client=coredns"]
-    retry -->|Обычный upstream| external
-    classDef service fill:#1e293b,stroke:#64748b,color:#f8fafc
-    classDef exit fill:#312e81,stroke:#a5b4fc,color:#ffffff
-    classDef mapped fill:#115e59,stroke:#5eead4,color:#ffffff
-    class adguard,core,retry,external service
-    class local exit
-    class localip mapped
+    client["VPN-клиент"] --> adguard["AdGuard Home"]
+    adguard -->|Блокировка| blocked["Ответ блокировки"]
+    adguard -->|Upstream для домена| external["Внешний DNS"]
+    adguard -->|Обычный запрос| core["CoreDNS"]
+    core --> local_exit["az-local (dnsmap)"]
+    local_exit -->|Совпал домен или ASN| local_ip["VPN-адрес: 14.16.0.0/15"]
+    local_exit -->|REFUSED или узел исключён| direct_dns["Прямой DNS через AdGuard (клиент coredns)"]
+    direct_dns --> external
+    adguard -.->|Сбой основного upstream| fallback_dns["Резервный DNS AdGuard"]
 ```
 
-В Swarm CoreDNS использует `az-world`, затем `az-local`, затем прямой запрос в AdGuard. Переход к следующему upstream происходит только при `SERVFAIL`. Последний запрос в AdGuard относится к клиенту `coredns`, для которого настроены обычные внешние DNS-серверы: запрос не возвращается обратно в CoreDNS.
+В Swarm CoreDNS опрашивает сначала `az-world`, затем `az-local`, затем AdGuard от имени клиента `coredns`, который использует внешние DNS-серверы. При ответе `REFUSED` запрос сразу переходит к следующему серверу. Ответ `SERVFAIL` от upstream передаётся клиенту. Для проверки доступности подходит любой DNS-ответ.
 
-В односерверном Compose контейнер `az-local` также получает alias `az-world` и `az-world.antizapret`. CoreDNS определяет общий адрес, опрашивает узел выхода один раз и затем использует AdGuard. Локальные и зарубежные доменные списки применяются к ClientID `az-local`, а `ASN_FILES` включает оба итоговых ASN-списка.
+При сетевой ошибке `max_connect_attempts 1` завершает текущий запрос с `SERVFAIL`. CoreDNS запускает фоновые проверки с интервалом в одну секунду. С настройкой `max_fails 3` CoreDNS 1.15.0 пропускает узел после четырёх неудачных проверок подряд и возвращает ему приоритет после первой успешной проверки. Время переключения зависит от сетевых таймаутов.
+
+CoreDNS сохраняет исходный TTL, поэтому резервный ответ может остаться в кэше после восстановления связи. Каждые 5 секунд скрипт обновляет список узлов по данным Docker DNS. Если исчезли все адреса, сохраняется последний рабочий Corefile.
+
+При раздельном обновлении сначала обновите CoreDNS, затем AdGuard и узлы выхода. При запуске entrypoint AdGuard переводит на `REFUSED` два штатных правила для `az-local` и `az-world`. Подписки обновляются штатным механизмом AdGuard. Если пользовательское правило использует `SERVFAIL` для пропуска узла, обновите его отдельно.
+
+В односерверном Compose CoreDNS использует только `az-local` перед переходом к AdGuard. Локальные и зарубежные доменные списки применяются к ClientID `az-local`, а `ASN_FILES` включает оба итоговых ASN-списка. Если основной upstream AdGuard недоступен, AdGuard может обратиться к своим [резервным DNS-серверам](#upstream-dns-для-adguard).
 
 ### Внутри узла выхода: домены и ASN
 
 ```mermaid
 flowchart TB
-    q["Исходный A-запрос"] --> first["AdGuard: client=az-local / az-world"]
-    first --> has{"NOERROR и есть A-записи?"}
-    has -->|Да| mapped["Виртуальные IP + DNAT"]
-    has -->|SERVFAIL| direct["AdGuard: client=az-resolver"]
-    has -->|Другой ответ| err["Исходный ответ / ошибка"]
-    direct --> res{"NOERROR и есть A-записи?"}
-    res -->|Да| asn{"Совпала ASN или организация?"}
-    res -->|Нет| err
-    asn -->|Да| mapped
-    asn -->|Нет| fail["SERVFAIL: следующий upstream"]
-    classDef service fill:#1e293b,stroke:#64748b,color:#f8fafc
-    classDef exit fill:#312e81,stroke:#a5b4fc,color:#ffffff
-    classDef mapped fill:#115e59,stroke:#5eead4,color:#ffffff
-    class first,direct,err,has,res,asn service
-    class mapped mapped
+    query["Исходный A-запрос"] --> exit_query["AdGuard с ClientID az-local или az-world"]
+    exit_query -->|NOERROR с A-записями| mapped["Виртуальные IPv4-адреса и DNAT"]
+    exit_query -->|REFUSED| resolver["AdGuard с ClientID az-resolver"]
+    exit_query -->|Другой ответ| original["Вернуть ответ в CoreDNS"]
+    resolver -->|NOERROR с A-записями| asn_match{"Совпала ASN или организация?"}
+    resolver -->|Другой ответ| original
+    asn_match -->|Да| mapped
+    asn_match -->|Нет| refused["Вернуть REFUSED в CoreDNS"]
 ```
 
 1. `dnsmap` отправляет исходный запрос в AdGuard по протоколу DoH через внутренний HTTP на `/dns-query/<CLIENT>`, где `<CLIENT>` — `az-local` или `az-world`. Порт DoH AdGuard по умолчанию — `3000`.
-2. Совпавшее доменное правило включения отменяет стандартный rewrite `SERVFAIL` для этого клиента. Если ответ содержит IPv4-адреса, `dnsmap` сразу подменяет их: в этой ветке ASN не проверяется и запрос к `az-resolver` не выполняется.
-3. Если первый ответ — `SERVFAIL`, `dnsmap` повторяет тот же исходный запрос с ClientID `az-resolver`. Для этого клиента по умолчанию используются Cloudflare, Google и Quad9 вместо CoreDNS.
-4. Совпавшее доменное исключение возвращает `SERVFAIL` для `az-resolver` и останавливает проверку ASN. Другие ошибки резолвера также возвращаются без создания подменных адресов.
-5. При успешном прямом разрешении `dnsmap` проверяет IPv4-адреса по базе ASN MaxMind. Если хотя бы один адрес совпал с номером ASN, подстрокой организации или regex организации, все IPv4-адреса ответа подменяются для этого узла выхода. При отсутствии совпадений CoreDNS получает исходный `SERVFAIL`.
+2. Совпавшее доменное include-правило отменяет стандартный rewrite `REFUSED` для этого клиента, если одновременно не совпало исключение с `important`. Если ответ содержит IPv4-адреса, `dnsmap` сразу подменяет их: в этой ветке ASN не проверяется и запрос к `az-resolver` не выполняется.
+3. Если первый ответ — `REFUSED`, `dnsmap` повторяет тот же исходный запрос с ClientID `az-resolver`. Для этого клиента по умолчанию используются Cloudflare, Google и Quad9 вместо CoreDNS.
+4. Совпавшее доменное исключение также возвращает `REFUSED` для `az-resolver`, останавливая проверку ASN после запрета обычного include на первом запросе. Другие ошибки резолвера также возвращаются без создания подменных адресов.
+5. При успешном прямом разрешении `dnsmap` проверяет IPv4-адреса по базе ASN MaxMind. Если хотя бы один адрес совпал с номером ASN, подстрокой организации или regex организации, все IPv4-адреса ответа подменяются для этого узла выхода. При отсутствии совпадений CoreDNS получает исходный `REFUSED`.
 6. При подмене `dnsmap` удаляет CNAME-записи, заменяет A-записи виртуальными адресами под исходным именем запроса и устанавливает TTL 300 секунд. Для виртуальных адресов создаются DNAT-правила к реальным адресам.
 
-Пустой ответ не создаёт подменных адресов. Ошибка установки правил подмены возвращает `SERVFAIL`. Пулы адресов и файлы правил описаны в разделе [Правила маршрутизации: include, exclude и ASN](#правила-маршрутизации-include-exclude-и-asn).
+Для запроса `HTTPS` при ответе `REFUSED` от ClientID узла `dnsmap` выполняет отдельный запрос `A` для проверки ASN. Из возвращаемых записей HTTPS удаляются подсказки IPv4 и IPv6. Записи, для которых эти подсказки обязательны, отбрасываются. Пустой ответ не создаёт подменных адресов. Ошибка установки правил подмены возвращает `SERVFAIL`. Пулы адресов и файлы правил описаны в разделе [Правила маршрутизации: include, exclude и ASN](#правила-маршрутизации-include-exclude-и-asn).
 
 ### Разрешение CNAME и прямые исключения
 
-CoreDNS сохраняет `finalize force_resolve`, чтобы домен с CNAME на заблокированный CDN также мог использовать VPN. Finalizer повторно запрашивает CNAME-цели, даже если исходный ответ уже содержит их реальные A-записи.
+CoreDNS передаёт ответы без повторных запросов каждой CNAME-цели. Для маршрутизации CDN `dnsmap` проверяет полученные IPv4-адреса по правилам ASN MaxMind.
 
-Каждая CNAME-цель — новый запрос через цепочку узлов выхода. Исключение исходного домена из проверки ASN не исключает его CNAME-цели автоматически. Для домена, работающего напрямую, используйте [адресный upstream AdGuard](#прямое-разрешение-доменов-на-cdn-из-vpn-списков). Он обходит CoreDNS для исходного запроса, сохраняя маршрутизацию CDN для остальных доменов.
+Общий `lists/exclude.txt` подключает списки Steam, PlayStation, Sony, Rockstar и Hugging Face из v2fly. Фильтр AdGuard **Direct Access Rules** создаёт rewrite-правила `REFUSED` с `important` для `az-local`, `az-world` и `az-resolver`, перекрывая обычные Custom/Dist include и останавливая ASN-маршрутизацию. Затем CoreDNS получает прямой ответ через AdGuard. Независимые IP-маршруты продолжают действовать. Новый список служит только источником правил AdGuard и не удаляет строки из include-списков.
 
 ### Как читать журнал запросов
 
-Для домена, направленного через VPN по ASN, журнал AdGuard может показывать:
+При разборе доменной и ASN-маршрутизации журнал AdGuard может показывать:
 
 | Клиент | Ответ | Что означает |
 |---|---|---|
-| `az-world` или `az-local` | `SERVFAIL` | Доменное правило не разрешило первый запрос; далее ещё возможна проверка ASN |
+| `az-world` или `az-local` | `REFUSED` | Include не совпал или был перекрыт исключением с `important`; далее следует запрос резолвера |
 | `az-resolver` | `NOERROR`, реальные IPv4-адреса | Прямое разрешение для последующей проверки ASN |
+| `az-resolver` | `REFUSED` от исключения | Для запроса не применяется ни доменная, ни ASN-маршрутизация |
 | Исходный VPN-клиент | `NOERROR`, `14.18.*` или `14.16.*` | Узел выхода подменил адреса для VPN |
 
-Одна запись `SERVFAIL` для ClientID узла выхода не доказывает, что узел пропущен: проверьте последующий запрос `az-resolver` и сообщения `ASN match` в логах контейнера выхода. Если все узлы вернули `SERVFAIL`, запрос от `coredns` к обычному upstream даёт прямой ответ. Кэширование и CNAME-цепочки меняют число записей в журнале для одного клиентского запроса.
+Одна запись `REFUSED` для ClientID узла выхода не доказывает, что узел пропущен: проверьте последующий запрос `az-resolver` и сообщения `ASN match` в логах контейнера выхода. Если все узлы вернули `REFUSED`, запрос от `coredns` к обычному upstream даёт прямой ответ. Кэширование и CNAME-цепочки меняют число записей в журнале для одного клиентского запроса.
 
 ## Правила маршрутизации: include, exclude и ASN
 
@@ -911,17 +898,27 @@ subdomain.example.net
 Доменные исключения действуют двумя способами:
 
 1. Адаптер удаляет совпавшие входные строки из списков с `filter_custom=1` — это значение по умолчанию.
-2. AdGuard загружает исключения обоих узлов как rewrite-правила `SERVFAIL` для `az-resolver`, останавливая проверку ASN для совпавшего запроса.
+2. AdGuard загружает исключения обоих узлов как rewrite-правила `REFUSED` с `important` для `az-local`, `az-world` и `az-resolver`, перекрывая обычные include и останавливая проверку ASN.
 
-Адаптер фильтрует записи списка, а не все имена, охваченные итоговыми правилами AdGuard. Исключение `subdomain.example.com` не удаляет запись `example.com`, а вручную добавленное правило AdGuard не проходит через адаптер. Если другое правило уже разрешает первый запрос от `az-local` или `az-world`, `dnsmap` создаёт VPN-адреса без запроса к `az-resolver`.
+Адаптер фильтрует записи списка, а не все имена, охваченные итоговыми правилами AdGuard. Исключение `subdomain.example.com` не удаляет запись `example.com`, но создаваемое правило AdGuard с `important` всё равно перекрывает такой include для совпавших запросов. Порядок маршрутизации: **exclude > include > ASN**. Правила, введённые прямо в AdGuard, сохраняют его штатную семантику: явное `@@…$dnsrewrite,important` может переопределить исключение. Два базовых правила `||*^$dnsrewrite=REFUSED` остаются без `important`, чтобы обычные include могли их отменять.
 
-Оба фильтра исключений относятся к общему клиенту `az-resolver`, поэтому исключение с одного узла также может остановить проверку ASN на другом. Исключение домена не удаляет независимые IP/CIDR-маршруты. При `finalize force_resolve` CNAME-цели обрабатываются как отдельные запросы: см. [Прямое разрешение доменов на CDN из VPN-списков](#прямое-разрешение-доменов-на-cdn-из-vpn-списков).
+Оба фильтра исключений относятся ко всем трём внутренним клиентам, поэтому исключение с одного узла действует и на другом. Исключение домена не удаляет независимые IP/CIDR-маршруты. CoreDNS больше не запрашивает CNAME-цели отдельно.
+
+Общий `lists/exclude.txt` отличается от этих пользовательских regex-файлов: он использует синтаксис v2fly и служит только источником фильтра AdGuard **Direct Access Rules**. Он не удаляет входные строки из include-списков. Существующий параметр `filter_custom` сохраняет текстовую фильтрацию по `exclude-hosts-custom.txt`.
+
+Например, обычный include для `example.com` может сосуществовать с таким создаваемым исключением:
+
+```text
+||direct.example.com^$dnsrewrite=REFUSED,client=az-local|az-world|az-resolver,important
+```
+
+Запросы для `direct.example.com` и его поддоменов обходят доменную и ASN-маршрутизацию на обоих узлах выхода. Финальный запрос AdGuard от клиента `coredns` не входит в область действия исключения и возвращает прямой ответ.
 
 ### Добавление ASN
 
 Правила ASN позволяют направлять домены через VPN-узел на основании сети, которой принадлежат
 разрешённые IPv4-адреса. Если обычный запрос AdGuard для `az-local` или `az-world` вернул
-`SERVFAIL`, `dnsmap` разрешает домен напрямую через клиента `az-resolver` и проверяет
+`REFUSED`, `dnsmap` разрешает домен напрямую через клиента `az-resolver` и проверяет
 A-записи по базе ASN MaxMind. Если хотя бы один адрес совпал с правилом, все IPv4-адреса из
 этого DNS-ответа заменяются внутренними адресами `dnsmap`, трафик к которым направляется через
 соответствующий VPN-узел. Если A-записей нет или ни одна сеть не совпала, сохраняется исходный
@@ -977,19 +974,13 @@ VPN-клиенту также нужны маршруты для этих реа
 
 ### Прямое разрешение доменов на CDN из VPN-списков
 
-Если домен работает без VPN, но разрешается в IPv4-адреса сети, ASN которой включена в VPN-списки, добавьте отдельный upstream для этого домена в AdGuard Home: **Настройки → Настройки DNS → Upstream DNS-серверы**. Например, для прямой загрузки контента Steam:
+Общий фильтр **Direct Access Rules** загружает `lists/exclude.txt` через `format=v2fly&exclude=1`. Steam, PlayStation, Sony, Rockstar и Hugging Face используют прямое разрешение даже на CDN с ASN из VPN-списков. При запуске обновлённого контейнера AdGuard добавляется отсутствующий фильтр, а штатные URL **Excluded Custom Local/World Rules** переводятся на `exclude=1&regex=1` с сохранением ID и включённости фильтров. Следующая фоновая задача Docktinel обновляет кешированные фильтры и очищает DNS-кэш AdGuard. Пользовательские правила и Custom include-фильтры сохраняются. Старая общая upstream-запись Steam/Rockstar удаляется.
 
-```text
-[/steampipe.akamaized.net/]https://cloudflare-dns.com/dns-query
-```
+Отдельный фильтр **Direct Access Rules - IP Checkers** загружает список v2fly `category-ip-geo-detect` напрямую. Он направляет сервисы проверки IP напрямую; его можно отключить независимо от игровых исключений.
 
-Этот upstream для Steam включён в конфигурацию по умолчанию. Существующие установки сохраняют свои настройки AdGuard: если записи ещё нет, добавьте её вручную.
+Для собственных исключений добавьте регулярное выражение в `exclude-hosts-custom.txt`. Оно удаляет совпавшие строки доменных списков и останавливает проверку ASN для совпавших имён. Исключения с `important` также перекрывают обычные include для родительского домена. Независимые IP-маршруты всё ещё могут направлять трафик через VPN.
 
-Сохраните остальные upstream, включая `coredns`. Добавленная настройка направляет запросы этого домена напрямую в Cloudflare, обходя CoreDNS и подмену адресов для VPN. Для остальных доменов сохраняется существующая логика выбора VPN.
-
-Это также необходимо, если исходный домен добавлен в `exclude-hosts-custom.txt`, но его CNAME указывает на CDN из включённой в VPN-списки ASN. CoreDNS с `finalize force_resolve` повторно запрашивает CNAME-цели через VPN-узлы; исключение исходного домена не распространяется на эти отдельные запросы. Отдельный upstream обходит всю эту цепочку, сохраняя маршрутизацию заблокированных CDN для остальных доменов.
-
-Сохраните настройки DNS, очистите DNS-кэш AdGuard и устройства, затем повторите запрос. Исключённый домен должен возвращать реальные IP-адреса вместо VPN-адресов из `14.16.0.0/14`. Селекторы доменов в upstream не являются регулярными выражениями: каждый нужный домен добавляется явно.
+Чтобы обойти всю цепочку узлов выхода, можно задать отдельный upstream: добавьте `[/example.com/]https://1.1.1.1/dns-query` в **Настройки → Настройки DNS → Upstream DNS-серверы**, сохранив `coredns` и остальные upstream. После изменения правил очистите DNS-кэши.
 
 ### Обновление и проверка правил
 
@@ -1014,7 +1005,7 @@ docker run --rm -it --pull=always ghcr.io/runnin4ik/dpi-detector:latest --tests 
 Откройте панель adguard: http://adguard.antizapret:3000/#custom_rules
 Правила/синтаксис: https://adguard-dns.io/kb/general/dns-filtering-syntax/#basic-examples
 
-По умолчанию AdGuard возвращает `SERVFAIL` для внутренних запросов от `az-local` и `az-world`. Доменное правило с `@@` и `$dnsrewrite` разрешает узлу выхода получить адреса и направить домен через VPN. Если доменное правило не разрешило запрос, `dnsmap` проверяет ASN; если ни один способ не дал совпадения, CoreDNS пробует следующий upstream. Для обычных клиентских запросов сохраняется стандартная фильтрация AdGuard.
+По умолчанию AdGuard возвращает `REFUSED` для внутренних запросов от `az-local` и `az-world`. Доменное правило с `@@` и `$dnsrewrite` разрешает узлу выхода получить адреса и направить домен через VPN. Если доменное правило не разрешило запрос, `dnsmap` проверяет ASN; если ни один способ не дал совпадения, CoreDNS пробует следующий upstream. Для обычных клиентских запросов сохраняется стандартная фильтрация AdGuard.
 
 
 Примеры:
@@ -1042,12 +1033,14 @@ docker run --rm -it --pull=always ghcr.io/runnin4ik/dpi-detector:latest --tests 
  - `file` - прочитать локальный файл. Используется для include-host-{custom,dist}.txt
  - `filter_custom=1` - фильтровать списки правилами из exclude-hosts-custom.txt.
  - `filter_dist=0` - фильтровать списки правилами из exclude-hosts-dist.txt
- - `format=list` - 'list' или 'json'. Определяется автоматически.
- - `client=az-local` - имя клиента для добавления в правила. Определяется автоматически.
+ - `format=list` - `list`, `json` или `v2fly`. JSON определяется по Content-Type ответа; без `format=` каждая строка обрабатывается как v2fly, если начинается с `include:`, `domain:`, `full:`, `keyword:` или `regexp:` после удаления отступов. Остальные строки обрабатываются как обычный list. Источник и вложенные include читаются потоком без накопления целых списков. Явный `format=` имеет приоритет; при `raw=1` и `regex=1` автоматический разбор отключён.
+ - `exclude=0` - по умолчанию `exclude=1` создаёт rewrite-правила `REFUSED` с `important` для `az-local|az-world|az-resolver`, перекрывая обычные include и останавливая ASN fallback. Принудительно включает `allow=0`, `suffix=1`, `raw=0` и отключает custom/dist-фильтрацию источника исключений.
+ - `client=az-local` - переопределить клиента даже при `exclude=1`. Несколько клиентов разделяйте символом `|`. По умолчанию для обычных списков клиент определяется автоматически, для исключений используется `az-local|az-world|az-resolver`.
+ - `important` - добавить модификатор AdGuard `important` при `important=1` или отключить его при `important=0`. По умолчанию для обычных списков действует `0`, для исключений — `1`. Например, `exclude=1&client=az-resolver&important=0` создаёт правило `REFUSED` только для `az-resolver` без `important`.
  - `allow=1` - отключить эту опцию, чтобы блокировать домены из списка для этого узла выхода.
  - `raw=0` - не изменять правила
  - `suffix=1` - добавить "$dnsrewrite,client=xxx" в правила
- - `dnsrewrite=SERVFAIL` - указать зачение директивы dnsrewrite
+ - `dnsrewrite=REFUSED` - указать зачение директивы dnsrewrite
  - `regex=0` - задайте `regex=1`, чтобы обернуть каждую входную строку как регулярное выражение AdGuard
 
 ### Перенаправление сайта через VPN для отдельного клиента

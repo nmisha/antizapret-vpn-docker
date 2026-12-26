@@ -16,13 +16,15 @@ EXPRESSION = re.search(r"plan=\$\(jq[\s\S]*?--arg publish \"\$PUBLISH_REQUESTED\
 
 
 class CiTests(unittest.TestCase):
-    def plan(self, files=(), branch="v6-mine", publish="true", old=None):
+    def plan(self, files=(), branch="v6-mine", publish="true", old=None, options=None):
         command = ["jq", "-c", "--arg", "hub", "nmisha", "--arg", "ghcr", "nmisha",
                    "--arg", "release", "v6-mine", "--arg", "branch", branch,
                    "--arg", "publish", publish, "--argjson", "files", json.dumps(files),
                    "--argjson", "old", json.dumps(MANIFEST if old is None else old),
+                   "--argjson", "options", json.dumps(options or {}),
                    EXPRESSION, "versions.json"]
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=True)
+        event = "workflow_dispatch" if options is not None else "push"
+        result = subprocess.run(command, cwd=ROOT, env=os.environ | {"GITHUB_EVENT_NAME": event}, capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
 
     def test_source_only_change_builds_and_publishes_fork_tags(self):
@@ -45,7 +47,16 @@ class CiTests(unittest.TestCase):
     def test_openvpn_source_rebuilds_server_and_ui(self):
         self.assertEqual(set(self.plan(["services/openvpn/files/fw-rules.sh"])["services"]), {"openvpn", "openvpn-ui"})
 
-    def test_dispatch_builds_all_and_unchanged_push_builds_none(self):
+    def test_dispatch_selection(self):
+        plan = self.plan(options={"coredns": True, "openvpn-ui": True}, publish="false")
+        self.assertEqual(set(plan["services"]), {"coredns", "openvpn-ui"})
+        self.assertEqual(plan["releases"], [])
+        self.assertEqual(len(self.plan(options={"build_all": True})["services"]), len(MANIFEST["images"]))
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.plan(options={})
+        self.assertIn("Select at least one service", error.exception.stderr)
+
+    def test_new_branch_builds_all_and_unchanged_push_builds_none(self):
         self.assertEqual(len(self.plan(old={"images": []})["services"]), len(MANIFEST["images"]))
         self.assertEqual(self.plan()["services"], [])
 

@@ -48,7 +48,13 @@ publish release images. Build caches may be written for supported branch pushes.
 Source changes rebuild the affected image; the shared OpenVPN directory rebuilds
 both server and UI. Changes to antizapret, CI scripts, integration tests, workflow
 or root Compose rebuild all images. Manifest entries also rebuild when their
-metadata changes. Manual runs and new branches build all images.
+metadata changes. New branches build all images. For manual runs, select
+one or more services or choose `Build all`. An empty selection fails before building.
+
+The 6.12.8 update pairs `nmisha/antizapret-vpn:6.12.8` with
+`nmisha/antizapret-vpn-coredns:6.12.6`. The fork release
+`nmisha/antizapret-vpn-adguard:6.12.6-1` migrates the bundled TMDB DNS
+selector from Cloudflare to Quad9 for az-local, az-world and coredns.
 
 Tags come from each manifest version and aliases (`latest`, and `6` for the main
 image). CI can technically replace an existing version tag on a source-only

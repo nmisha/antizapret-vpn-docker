@@ -491,7 +491,7 @@ filters:
     url: https://raw.githubusercontent.com/nmisha/NoADS_RU/refs/heads/main/ads_list.txt
     name: Zalexanninev15 NoADS_RU
     id: 1756225571
-  - enabled: false
+  - enabled: true
     url: https://nmisha.github.io/antizapret-vpn-docker/lists-mine/ip_checkers.txt
     name: nmisha ip_checkers.txt (rules)
     id: 1789878707
@@ -547,6 +547,10 @@ user_rules:
   # - '||facetime.net^$client=10.1.166.13|10.1.166.14|10.1.166.25,important'
   - '@@||yabs.yandex.ru'
   - '@@||vk.ru'
+
+  - '@@||honor.com'
+  - '@@||hihonor.com'
+  - '@@||okko.tv^'
 
 dhcp:
   enabled: false
@@ -922,7 +926,7 @@ clients:
         - https://1.1.1.1/dns-query
         - https://8.8.8.8/dns-query
         - https://9.9.9.11/dns-query
-        - '[/themoviedb.org/tmdb.org/tmdb-image-prod.b-cdn.net/]https://1.1.1.1/dns-query'
+        - '[/themoviedb.org/tmdb.org/tmdb-image-prod.b-cdn.net/]https://9.9.9.9/dns-query'
         - '[/warthunder.com/gaijin.net/]https://77.88.8.8/dns-query'
       use_global_settings: true
       use_global_blocked_services: true
@@ -935,7 +939,7 @@ clients:
         - https://8.8.8.8/dns-query
         - https://9.9.9.11/dns-query
         - '[/akamai.net/akamaiedge.net/akadns.net/microsoft.com/ru/su/xn--p1ai/]https://77.88.8.8/dns-query 62.76.76.62'
-        - '[/themoviedb.org/tmdb.org/tmdb-image-prod.b-cdn.net/]https://1.1.1.1/dns-query'
+        - '[/themoviedb.org/tmdb.org/tmdb-image-prod.b-cdn.net/]https://9.9.9.9/dns-query'
         - '[/warthunder.com/gaijin.net/]https://77.88.8.8/dns-query'
       use_global_settings: true
       use_global_blocked_services: true
@@ -948,7 +952,7 @@ clients:
         - https://8.8.8.8/dns-query
         - https://9.9.9.11/dns-query
         - '[/akamai.net/akamaiedge.net/akadns.net/microsoft.com/ru/su/xn--p1ai/]https://77.88.8.8/dns-query 62.76.76.62'
-        - '[/themoviedb.org/tmdb.org/tmdb-image-prod.b-cdn.net/]https://1.1.1.1/dns-query'
+        - '[/themoviedb.org/tmdb.org/tmdb-image-prod.b-cdn.net/]https://9.9.9.9/dns-query'
         - '[/warthunder.com/gaijin.net/]https://77.88.8.8/dns-query'
       use_global_settings: true
       use_global_blocked_services: true

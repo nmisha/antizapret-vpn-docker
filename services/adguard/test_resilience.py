@@ -133,6 +133,22 @@ class ConfigMigrationTests(unittest.TestCase):
         config["dns"]["upstream_timeout"] = "1s"
         return config
 
+    def test_tmdb_migration_preserves_custom_upstreams(self):
+        config = self.config()
+        selector = "[/themoviedb.org/tmdb.org/tmdb-image-prod.b-cdn.net/]"
+        old = selector + "https://1.1.1.1/dns-query"
+        new = selector + "https://9.9.9.9/dns-query"
+        custom = selector + "https://example.org/dns-query"
+        names = ["az-local", "az-world", "coredns", "personal"]
+        config["clients"]["persistent"] = [
+            {"name": name, "upstreams": [old, custom]} for name in names
+        ]
+        migrated = self.migrate(config)
+        self.assertEqual(self.migrate(migrated), migrated)
+        for client in migrated["clients"]["persistent"]:
+            expected = old if client["name"] == "personal" else new
+            self.assertEqual(client["upstreams"], [expected, custom])
+
     def test_migrates_only_bundled_routing_rules(self):
         defaults = [
             '||*^$dnsrewrite=SERVFAIL,client=az-local',
