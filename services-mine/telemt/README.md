@@ -57,7 +57,7 @@ Telegram-клиент ──443, SNI=<ваш домен>──▶ https (local, 
 
    ```sh
    docker compose build telemt          # локально на world-ноде
-   # или собрать где угодно и docker push nmisha/antizapret-vpn-telemt:3.5.17-1
+   # или собрать где угодно и docker push nmisha/antizapret-vpn-telemt:3.5.17-2
    ```
 
 3. В `docker-compose.override.yml`:
@@ -100,7 +100,7 @@ sudo $t del vasya
 
 Один клиент Telegram держит несколько TCP-соединений, поэтому `--conns` — это не число устройств.
 
-- **Устройства** — `--ips` (уникальные IP-источники). По умолчанию 3 (`user_max_unique_ips_global_each`).
+- **Устройства** — `--ips` (уникальные IP-источники). По умолчанию 2 (`user_max_unique_ips_global_each`).
 - **`--conns`** — защита от флуда и раздачи ссылки; по умолчанию 40 (`user_max_tcp_conns_global_each`).
   Значения меньше ~8 на устройство приведут к обрывам.
 
@@ -108,11 +108,11 @@ sudo $t del vasya
 
 ## Лимиты через Compose override
 
-В `services.telemt.environment` файла `config-docker-swarm/docker-compose.override.yml`:
+В `services.telemt.environment` файла `docker-compose.override.yml`:
 
 ```yaml
 - TELEMT_MAX_TCP_CONNS=40
-- TELEMT_MAX_UNIQUE_IPS=3
+- TELEMT_MAX_UNIQUE_IPS=2
 ```
 
 Это значения по умолчанию **на каждого пользователя**, а не на весь сервер.
@@ -127,6 +127,26 @@ TCP-соединения не равны устройствам: один кли
 IP также не равен устройству: несколько устройств за NAT имеют один адрес.
 Режим учёта IP задаёт `user_max_unique_ips_mode` в TOML; шаблон использует `active_window`.
 После обновления entrypoint необходимо пересобрать образ и применить стек.
+
+## Простой соединений Middle Proxy
+
+С версии образа `3.5.17-2` в `services.telemt.environment` доступны три параметра в секундах.
+При запуске контейнера entrypoint записывает их в секцию `[timeouts]` файла `config.toml`.
+
+| Переменная | Ключ TOML | Значение Compose |
+|---|---|---:|
+| `TELEMT_RELAY_IDLE_SOFT_SECS` | `relay_client_idle_soft_secs` | 600 |
+| `TELEMT_RELAY_IDLE_HARD_SECS` | `relay_client_idle_hard_secs` | 3600 |
+| `TELEMT_RELAY_IDLE_GRACE_SECS` | `relay_idle_grace_after_downstream_activity_secs` | 120 |
+
+Через 10 минут без кадров от клиента Telemt отмечает простой. Через час он может закрыть
+сессию. Недавние данные от сервера могут продлить её до 120 секунд с момента их получения.
+TCP keepalive не сбрасывает этот счётчик. При нагрузке на conntrack Telemt может сократить сроки.
+
+Пустое значение сохраняет настройку из TOML. Мягкий и жёсткий пороги должны быть
+положительными, период grace может быть нулевым. Жёсткий порог должен быть не меньше
+каждого из двух других значений. Новая установка использует `relay_idle_policy_v2_enabled = true`
+и `client_keepalive = 15`. Для существующих файлов без этих ключей это также штатные значения Telemt 3.5.17.
 
 ## API
 
@@ -149,7 +169,7 @@ sudo nsenter -t "$pid" -n bash services-mine/telemt/telemt-users.sh link admin
 ## Управление из tgbot
 
 tgbot ходит в тот же API по overlay (`telemt.antizapret:9091`) с **текущим** токеном telemt.
-Возьмите `auth_header` на world-ноде и передайте его боту в `config-docker-swarm/docker-compose.override.yml`:
+Возьмите `auth_header` на world-ноде и передайте его боту в `docker-compose.override.yml`:
 
 ```sh
 sudo sed -n 's/^auth_header *= *"\(.*\)"/\1/p' config-mine/telemt/config.toml
