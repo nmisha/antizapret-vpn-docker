@@ -42,6 +42,7 @@ whitelist = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12"]
 auth_header = "__API_TOKEN__"
 read_only = false
 minimal_runtime_enabled = false
+#runtime_edge_enabled = true
 
 [censorship]
 # Domain from the ee-link (SNI seen by DPI) = the domain routed by https to this service.

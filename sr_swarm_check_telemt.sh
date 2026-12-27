@@ -25,12 +25,13 @@ while [ "$i" -le "$attempts" ]; do
         for cid in $containers; do
             # Resolve through Caddy's Docker DNS and connect from its own network
             # namespace. A healthy telemt alone cannot detect a missing VXLAN FDB.
-            if ! docker exec "$cid" timeout 5 nc -z -w 3 telemt.antizapret 8443; then
+            # Port 8443 expects PROXY v2 and logs bare TCP probes as errors.
+            if ! docker exec "$cid" timeout 5 nc -z -w 3 telemt.antizapret 9091; then
                 ok=false
             fi
         done
         if [ "$ok" = true ]; then
-            echo 'OK: https -> telemt.antizapret:8443 over the container network'
+            echo 'OK: https -> telemt.antizapret:9091 over the container network'
             exit 0
         fi
     fi

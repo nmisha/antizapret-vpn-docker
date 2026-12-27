@@ -3,8 +3,10 @@
 После `sr_swarm_start.sh` автоматически выполняется `sr_swarm_check_telemt.sh`.
 Его также можно запускать отдельно: `sh sr_swarm_check_telemt.sh` на manager,
 где работает контейнер `https`. Проверка использует Docker DNS и TCP-порт
-`telemt.antizapret:8443` из самого контейнера `https`, поэтому обнаруживает
+`telemt.antizapret:9091` из самого контейнера `https`, поэтому обнаруживает
 недоступность overlay даже при успешном локальном healthcheck telemt.
+Проверка охватывает только TCP-доступность порта API. Порт MTProto 8443 ожидает
+PROXY v2 и регистрирует обычную TCP-пробу как ошибку заголовка.
 Требуются `timeout` и `nc` в образе https (есть в текущем развёрнутом образе).
 По умолчанию выполняются до 12 попыток с паузой 5 секунд и таймаутом пробы
 5 секунд; число попыток задаёт `TELEMT_CHECK_ATTEMPTS`. При отсутствии telemt
@@ -57,7 +59,7 @@ Telegram-клиент ──443, SNI=<ваш домен>──▶ https (local, 
 
    ```sh
    docker compose build telemt          # локально на world-ноде
-   # или собрать где угодно и docker push nmisha/antizapret-vpn-telemt:3.5.17-2
+   # или собрать где угодно и docker push nmisha/antizapret-vpn-telemt:3.5.17-3
    ```
 
 3. В `docker-compose.override.yml`:
@@ -127,6 +129,14 @@ TCP-соединения не равны устройствам: один кли
 IP также не равен устройству: несколько устройств за NAT имеют один адрес.
 Режим учёта IP задаёт `user_max_unique_ips_mode` в TOML; шаблон использует `active_window`.
 После обновления entrypoint необходимо пересобрать образ и применить стек.
+
+## События в панели Telemt
+
+С версии образа `3.5.17-3` Compose задаёт `TELEMT_RUNTIME_EDGE_ENABLED=true`.
+При каждом старте entrypoint обновляет `runtime_edge_enabled` в секции
+`[server.api]` в том числе для существующего файла. Значение `false` отключает
+Events. Пустое значение сохраняет настройку из TOML. Для нового файла
+используется шаблон с включёнными Events.
 
 ## Простой соединений Middle Proxy
 

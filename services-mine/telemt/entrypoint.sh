@@ -9,6 +9,12 @@ rand_hex() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 mkdir -p /etc/telemt
 
 # Validate before creating or changing a config. Empty means preserve its value.
+edge=${TELEMT_RUNTIME_EDGE_ENABLED:-}
+case "$edge" in
+  true|false|'') ;;
+  *) echo "TELEMT_RUNTIME_EDGE_ENABLED must be true, false or empty" >&2; exit 1 ;;
+esac
+
 for limit in "${TELEMT_MAX_TCP_CONNS:-}" "${TELEMT_MAX_UNIQUE_IPS:-}"; do
   [ -n "$limit" ] || continue
   case $limit in
@@ -33,14 +39,17 @@ if [ "$soft" = 0 ] || [ "$hard" = 0 ]; then
   exit 1
 fi
 
-# Match only a top-level table, leaving nested tables and per-user settings intact.
+# Match an exact table name, leaving nested tables and per-user settings intact.
 set_value() {
   section=$1 key=$2 value=$3
   [ -n "$value" ] || return 0
   awk -v section="$section" -v key="$key" -v value="$value" '
     /^[[:space:]]*\[/ {
       if (inside && !written) { print key " = " value; written=1 }
-      inside=($0 ~ "^[[:space:]]*\\[" section "\\][[:space:]]*(#.*)?$")
+      header=$0
+      sub(/^[[:space:]]*/, "", header)
+      sub(/[[:space:]]*(#.*)?$/, "", header)
+      inside=(header == "[" section "]")
       if (inside) found=1
     }
     inside && $0 ~ "^[[:space:]]*" key "[[:space:]]*=" {
@@ -84,6 +93,7 @@ if [ -n "${TELEMT_API_TOKEN:-}" ]; then
   sed -i "s/^auth_header *=.*/auth_header = \"$TELEMT_API_TOKEN\"/" "$CONF"
 fi
 
+set_value server.api runtime_edge_enabled "$edge"
 set_value access user_max_tcp_conns_global_each "${TELEMT_MAX_TCP_CONNS:-}"
 set_value access user_max_unique_ips_global_each "${TELEMT_MAX_UNIQUE_IPS:-}"
 
