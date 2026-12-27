@@ -1,0 +1,88 @@
+name: Telemt
+
+on:
+  push:
+    branches: [v6-mine]
+    paths:
+      - services-mine/telemt/**
+      - '!services-mine/telemt/**/*.md'
+      - .github/workflows/telemt.yml
+  pull_request:
+    branches: [v6-mine]
+    paths:
+      - services-mine/telemt/**
+      - '!services-mine/telemt/**/*.md'
+      - .github/workflows/telemt.yml
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the Compose tag to Docker Hub
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telemt-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-docker-action@v5
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+      - uses: docker/setup-buildx-action@v4
+      - name: Build and test the release artifact
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          archive="$RUNNER_TEMP/telemt-$ARCH.tar"
+          docker buildx build --platform "linux/$ARCH" -t antizapret-telemt:ci \
+            --output "type=oci,dest=$archive" services-mine/telemt
+          docker image load --input "$archive"
+          sh services-mine/telemt/test-entrypoint.sh antizapret-telemt:ci
+      - uses: actions/upload-artifact@v7
+        with:
+          name: telemt-${{ matrix.arch }}
+          path: ${{ runner.temp }}/telemt-${{ matrix.arch }}.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/v6-mine' && (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read versioned Docker Hub tag
+        working-directory: services-mine/telemt
+        run: |
+          image=$(docker compose -f docker-compose.yml config --images)
+          [[ "$image" =~ ^nmisha/antizapret-vpn-telemt:[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+)?$ ]]
+          echo "TAGS=$(jq -cn --arg image "$image" '[$image]')" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: telemt-*
+          path: ${{ runner.temp }}/images
+          merge-multiple: true
+      - name: Install regctl
+        run: |
+          curl -fsSL --retry 2 https://github.com/regclient/regclient/releases/download/v0.11.6/regctl-linux-amd64 -o "$RUNNER_TEMP/regctl"
+          chmod +x "$RUNNER_TEMP/regctl"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME || 'nmisha' }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+      - name: Publish tested images
+        env:
+          SERVICE: telemt
+        run: scripts/ci-publish.sh "$RUNNER_TEMP/images"

@@ -410,3 +410,13 @@ Used tmpfs memory also counts toward the container limit. On 2026-09-21 the
 current tasks peaked at approximately 28 and 22 MiB with no OOM events, so the
 observed workload does not justify raising limits. Recheck docker stats and OOM
 counters as load grows; these measurements are not a maximum-user capacity test.
+
+## Публикация через GitHub Actions
+
+Workflow `Telemt` собирает и тестирует образ на amd64 и arm64. При push в
+`v6-mine` с изменениями в каталоге Telemt (кроме Markdown) или самом workflow
+он публикует обе архитектуры в Docker Hub под тегом из `docker-compose.yml`.
+Перед выпуском измените версионный тег, иначе он будет перезаписан.
+Для публикации нужен секрет репозитория `DOCKER_TOKEN` с правом записи.
+Pull request запускает только проверки. При ручном запуске для публикации
+выберите ветку `v6-mine` и включите `publish`.
