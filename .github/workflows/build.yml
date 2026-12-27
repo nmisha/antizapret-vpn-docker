@@ -1,6 +1,69 @@
-name: Build
+name: Build services
 
 on:
+  workflow_dispatch:
+    inputs:
+      build_all:
+        description: Build all
+        type: boolean
+        default: false
+      adguard:
+        description: adguard
+        type: boolean
+        default: false
+      antizapret:
+        description: antizapret
+        type: boolean
+        default: false
+      cloak:
+        description: cloak
+        type: boolean
+        default: false
+      coredns:
+        description: coredns
+        type: boolean
+        default: false
+      dashboard:
+        description: dashboard
+        type: boolean
+        default: false
+      filebrowser:
+        description: filebrowser
+        type: boolean
+        default: false
+      firewall:
+        description: firewall
+        type: boolean
+        default: false
+      https:
+        description: https
+        type: boolean
+        default: false
+      ocserv:
+        description: ocserv
+        type: boolean
+        default: false
+      openvpn:
+        description: openvpn
+        type: boolean
+        default: false
+      openvpn-ui:
+        description: openvpn-ui
+        type: boolean
+        default: false
+      proxy:
+        description: proxy
+        type: boolean
+        default: false
+      wireguard:
+        description: wireguard
+        type: boolean
+        default: false
+      publish:
+        description: Publish the current image tags
+        type: boolean
+        default: false
+
   push:
     branches:
       - master
@@ -11,10 +74,31 @@ on:
       - Dockerfile
 
 concurrency:
-  group: antizapret
+  group: ${{ github.event_name == 'workflow_dispatch' && github.run_id || 'antizapret' }}
 
 jobs:
+  dispatch:
+    name: Start CI on v6-mine
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Forward selected services to the release branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPTIONS: ${{ toJSON(inputs) }}
+        run: |
+          if ! jq -e 'del(.publish) | any(.[]; . == true)' <<< "$OPTIONS" >/dev/null; then
+            echo "::error::Select at least one service or Build all"
+            exit 1
+          fi
+          jq -c '{ref: "v6-mine", inputs: .}' <<< "$OPTIONS" |
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/dispatches" --input -
+          echo "[View CI runs on v6-mine]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/build.yml?query=branch%3Av6-mine)" >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    if: github.event_name == 'push'
     name: Build
     runs-on: ubuntu-latest
     steps:
