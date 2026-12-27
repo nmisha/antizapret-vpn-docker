@@ -9,7 +9,7 @@ docker run --rm -i --network none --entrypoint /bin/sh \
 conf=/etc/telemt/config.toml
 run() { sh /entrypoint.sh --version >/dev/null; }
 export TELEMT_DOMAIN=test.invalid
-run
+TELEMT_RUNTIME_EDGE_ENABLED=true run
 grep -qx 'relay_client_idle_hard_secs = 3600' "$conf"
 sed -i '/^\[timeouts\]/,/^$/d' "$conf"
 cat >> "$conf" <<'TOML'
