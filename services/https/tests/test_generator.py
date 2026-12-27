@@ -87,6 +87,8 @@ class GeneratorTests(unittest.TestCase):
         encoded = json.dumps(config)
         self.assertIn('/srv/certificate-site', encoded)
         self.assertIn('telemt:8443', encoded)
+        servers = config['apps']['layer4']['servers'].values()
+        self.assertEqual([s['matching_timeout'] for s in servers if ':443' in s['listen']], [10_000_000_000])
         script = SCRIPT.replace(
             'caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile',
             '''mkdir -p /srv/certificate-site

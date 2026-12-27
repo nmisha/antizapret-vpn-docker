@@ -60,8 +60,8 @@ services:
     logging:
       driver: json-file
       options:
-        max-size: 1m
-        max-file: 3
+        max-size: "20m"
+        max-file: "15"
     deploy:
       mode: replicated
       replicas: 1

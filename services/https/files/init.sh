@@ -505,6 +505,7 @@ EOF
         cat <<EOF >>"$CONFIG_FILE"
   layer4 {
     :443 {
+      matching_timeout 10s
 EOF
         route_counter=1
         echo "$SNI_ROUTES" | while IFS= read -r route_value; do
