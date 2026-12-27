@@ -19,6 +19,17 @@ on:
       - services-mine/caddy-dav/**
       - '!services-mine/**/*.md'
       - .github/workflows/build-mine.yml
+  workflow_call:
+    inputs:
+      service:
+        type: string
+        required: true
+      publish:
+        type: boolean
+        default: false
+    secrets:
+      DOCKER_TOKEN:
+        required: false
   workflow_dispatch:
     inputs:
       service:
@@ -38,11 +49,14 @@ jobs:
   plan:
     runs-on: ubuntu-24.04
     outputs:
+      revision: ${{ steps.select.outputs.revision }}
       services: ${{ steps.select.outputs.services }}
       releases: ${{ steps.select.outputs.releases }}
     steps:
       - uses: actions/checkout@v6
         with:
+          # A manual run launched from master must use the fork branch.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/v6-mine' && 'refs/heads/v6-mine' || github.sha }}
           fetch-depth: 0
       - id: select
         env:
@@ -79,6 +93,8 @@ jobs:
               if event == 'push':
                   releases = changed
           with open(env['GITHUB_OUTPUT'], 'a') as out:
+              revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+              print('revision=' + revision, file=out)
               print('services=' + json.dumps(selected), file=out)
               print('releases=' + json.dumps(releases), file=out)
           PY
@@ -97,6 +113,8 @@ jobs:
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
       - uses: docker/setup-docker-action@v5
         with:
           daemon-config: '{"features":{"containerd-snapshotter":true}}'
@@ -131,7 +149,7 @@ jobs:
 
   publish:
     needs: [plan, build]
-    if: github.ref == 'refs/heads/v6-mine' && needs.plan.outputs.releases != '[]'
+    if: (github.ref == 'refs/heads/v6-mine' || github.ref == 'refs/heads/master') && needs.plan.outputs.releases != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -142,6 +160,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
       - name: Read versioned Docker Hub tag
         working-directory: services-mine/${{ matrix.service }}
         run: |
