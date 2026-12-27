@@ -13,6 +13,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 docker compose --env-file compose.swarm.env config > "$work_dir/compose.yml"
+if grep -q '^  crowdsec-web-ui:$' "$work_dir/compose.yml"; then
+    sh "$(dirname "$0")/sr_swarm_create_networks.sh"
+fi
 docker run --pull always --rm -i xtrime/antizapret-vpn:6 compose2swarm \
   < "$work_dir/compose.yml" > "$work_dir/converted.yml"
 

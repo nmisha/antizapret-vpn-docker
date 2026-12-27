@@ -1,0 +1,31 @@
+# Merge into the root docker-compose.override.yml, retaining existing https networks.
+services:
+  crowdsec-web-ui:
+    extends:
+      file: services-mine/crowdsec-web-ui/docker-compose.yml
+      service: crowdsec-web-ui
+    networks:
+      - cs-ui-auth
+      - crowdsec
+    environment:
+      - CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME=web-ui-msk
+      - CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD=PASSWORD_MSK
+      - CONFIG_INSTANCES_1_LAPI_AUTH_USERNAME=web-ui-nl
+      - CONFIG_INSTANCES_1_LAPI_AUTH_PASSWORD=PASSWORD_NL
+  https:
+    networks:
+      - default
+      - twofauth-auth
+      - telemt-panel-auth
+      - cs-ui-auth
+    environment:
+      - SNI_ROUTE_9=crowdsec.example.com:127.0.0.1:444:proxy-v2
+      - PROXY_VHOST_9=CrowdSec:crowdsec.example.com:crowdsec-web-ui:3000
+
+networks:
+  cs-ui-auth:
+    driver: overlay
+    driver_opts:
+      encrypted: "true"
+  crowdsec:
+    external: true

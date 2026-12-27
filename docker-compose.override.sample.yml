@@ -5,7 +5,13 @@ services:
       - ADGUARDHOME_PASSWORD=password
 
   https:
+    # Optional CrowdSec Web UI in Swarm. Keep any existing networks.
+    # networks:
+    #   - default
+    #   - cs-ui-auth
     environment:
+      # - SNI_ROUTE_9=crowdsec.example.com:127.0.0.1:444:proxy-v2
+      # - PROXY_VHOST_9=CrowdSec:crowdsec.example.com:crowdsec-web-ui:3000
       - PROXY_DOMAIN=dashboard.example.com
       - OCSERV_DOMAIN=vpn.example.com
       # SNI_ROUTE_N=sni:upstream_hostname:upstream_port:none|proxy-v1|proxy-v2
@@ -122,3 +128,26 @@ services:
   # az-world:
   #   environment:
   #     - WARP_ENABLED=1
+
+  # Optional Swarm panel. Replace both passwords before enabling.
+  # See services-mine/crowdsec-web-ui/README.md.
+  # crowdsec-web-ui:
+  #   extends:
+  #     file: services-mine/crowdsec-web-ui/docker-compose.yml
+  #     service: crowdsec-web-ui
+  #   networks:
+  #     - cs-ui-auth
+  #     - crowdsec
+  #   environment:
+  #     - CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME=web-ui-msk
+  #     - CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD=PASSWORD_MSK
+  #     - CONFIG_INSTANCES_1_LAPI_AUTH_USERNAME=web-ui-nl
+  #     - CONFIG_INSTANCES_1_LAPI_AUTH_PASSWORD=PASSWORD_NL
+
+# networks:
+  # cs-ui-auth:
+  #   driver: overlay
+  #   driver_opts:
+  #     encrypted: "true"
+  # crowdsec:
+  #   external: true

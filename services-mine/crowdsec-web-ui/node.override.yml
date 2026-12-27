@@ -1,0 +1,13 @@
+# Merge with the existing standalone CrowdSec Compose project on each host.
+services:
+  crowdsec:
+    networks:
+      default: {}
+      ui:
+        aliases:
+          - lapi-${CS_NODE:?set CS_NODE to msk or nl}
+
+networks:
+  ui:
+    external: true
+    name: crowdsec
