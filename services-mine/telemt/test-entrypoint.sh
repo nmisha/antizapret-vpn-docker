@@ -5,11 +5,12 @@ cd "$(dirname "$0")"
 docker run --rm -i --network none --entrypoint /bin/sh \
   -v "$PWD/entrypoint.sh:/entrypoint.sh:ro" \
   -v "$PWD/config.example.toml:/opt/config.example.toml:ro" \
-  "${1:-nmisha/antizapret-vpn-telemt:3.5.17-3}" -eu <<'TEST'
+  "${1:-nmisha/antizapret-vpn-telemt:3.5.17-4}" -eu <<'TEST'
 conf=/etc/telemt/config.toml
 run() { sh /entrypoint.sh --version >/dev/null; }
 export TELEMT_DOMAIN=test.invalid
-TELEMT_RUNTIME_EDGE_ENABLED=true run
+TELEMT_RUNTIME_EDGE_ENABLED=true TELEMT_MINIMAL_RUNTIME_ENABLED=true run
+grep -qx 'minimal_runtime_enabled = true' "$conf"
 grep -qx 'relay_client_idle_hard_secs = 3600' "$conf"
 sed -i '/^\[timeouts\]/,/^$/d' "$conf"
 cat >> "$conf" <<'TOML'
@@ -53,5 +54,19 @@ cmp /tmp/edge "$conf"
 export TELEMT_RUNTIME_EDGE_ENABLED=true
 run
 grep -qx 'runtime_edge_enabled = true' "$conf"
+TELEMT_MINIMAL_RUNTIME_ENABLED=false run
+grep -qx 'minimal_runtime_enabled = false' "$conf"
+grep -qx 'runtime_edge_enabled = true' "$conf"
+cp "$conf" /tmp/minimal
+TELEMT_MINIMAL_RUNTIME_ENABLED='' run
+cmp /tmp/minimal "$conf"
+if TELEMT_MINIMAL_RUNTIME_ENABLED=yes run 2>/dev/null; then exit 1; fi
+cmp /tmp/minimal "$conf"
+sed -i '/^minimal_runtime_enabled =/d' "$conf"
+export TELEMT_MINIMAL_RUNTIME_ENABLED=true
+run
+run
+[ "$(grep -c '^minimal_runtime_enabled =' "$conf")" = 1 ]
+awk '/^\[/ { api=($0=="[server.api]") } api && /^minimal_runtime_enabled = true$/ { ok=1 } END { exit !ok }' "$conf"
 echo 'Telemt entrypoint tests passed'
 TEST

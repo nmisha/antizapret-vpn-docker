@@ -1,7 +1,7 @@
 services:
   telemt:
     # telemt + entrypoint that fixes config dir ownership; build on the world node (see README)
-    image: nmisha/antizapret-vpn-telemt:3.5.17-3
+    image: nmisha/antizapret-vpn-telemt:3.5.17-4
     hostname: telemt.antizapret
     init: true
     restart: unless-stopped
@@ -36,6 +36,8 @@ services:
       - TELEMT_API_TOKEN=
       # Panel Events: true/false. Empty preserves config.toml.
       - TELEMT_RUNTIME_EDGE_ENABLED=true
+      # Data centers and ME metrics. Empty preserves config.toml.
+      - TELEMT_MINIMAL_RUNTIME_ENABLED=true
       # Per-user defaults in [access]; empty preserves config.toml. Applied on every start.
       - TELEMT_MAX_TCP_CONNS=40
       - TELEMT_MAX_UNIQUE_IPS=2

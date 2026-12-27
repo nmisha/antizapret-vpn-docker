@@ -9,11 +9,16 @@ rand_hex() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 mkdir -p /etc/telemt
 
 # Validate before creating or changing a config. Empty means preserve its value.
+validate_boolean() {
+  case "$2" in
+    true|false|'') ;;
+    *) echo "$1 must be true, false or empty" >&2; exit 1 ;;
+  esac
+}
 edge=${TELEMT_RUNTIME_EDGE_ENABLED:-}
-case "$edge" in
-  true|false|'') ;;
-  *) echo "TELEMT_RUNTIME_EDGE_ENABLED must be true, false or empty" >&2; exit 1 ;;
-esac
+minimal=${TELEMT_MINIMAL_RUNTIME_ENABLED:-}
+validate_boolean TELEMT_RUNTIME_EDGE_ENABLED "$edge"
+validate_boolean TELEMT_MINIMAL_RUNTIME_ENABLED "$minimal"
 
 for limit in "${TELEMT_MAX_TCP_CONNS:-}" "${TELEMT_MAX_UNIQUE_IPS:-}"; do
   [ -n "$limit" ] || continue
@@ -94,6 +99,7 @@ if [ -n "${TELEMT_API_TOKEN:-}" ]; then
 fi
 
 set_value server.api runtime_edge_enabled "$edge"
+set_value server.api minimal_runtime_enabled "$minimal"
 set_value access user_max_tcp_conns_global_each "${TELEMT_MAX_TCP_CONNS:-}"
 set_value access user_max_unique_ips_global_each "${TELEMT_MAX_UNIQUE_IPS:-}"
 

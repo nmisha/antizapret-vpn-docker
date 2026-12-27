@@ -59,7 +59,7 @@ Telegram-клиент ──443, SNI=<ваш домен>──▶ https (local, 
 
    ```sh
    docker compose build telemt          # локально на world-ноде
-   # или собрать где угодно и docker push nmisha/antizapret-vpn-telemt:3.5.17-3
+   # или собрать где угодно и docker push nmisha/antizapret-vpn-telemt:3.5.17-4
    ```
 
 3. В `docker-compose.override.yml`:
@@ -130,13 +130,18 @@ IP также не равен устройству: несколько устр�
 Режим учёта IP задаёт `user_max_unique_ips_mode` в TOML; шаблон использует `active_window`.
 После обновления entrypoint необходимо пересобрать образ и применить стек.
 
-## События в панели Telemt
+## Диагностика в панели Telemt
 
-С версии образа `3.5.17-3` Compose задаёт `TELEMT_RUNTIME_EDGE_ENABLED=true`.
-При каждом старте entrypoint обновляет `runtime_edge_enabled` в секции
-`[server.api]` в том числе для существующего файла. Значение `false` отключает
-Events. Пустое значение сохраняет настройку из TOML. В шаблоне параметр закомментирован,
-поэтому для нового файла Events включает переменная из Compose.
+Compose включает обе функции по умолчанию.
+
+| Переменная | Параметр в `[server.api]` | Раздел панели | Версия образа с поддержкой |
+|---|---|---|---|
+| `TELEMT_RUNTIME_EDGE_ENABLED` | `runtime_edge_enabled` | Events | `3.5.17-3` |
+| `TELEMT_MINIMAL_RUNTIME_ENABLED` | `minimal_runtime_enabled` | Data centers и ME | `3.5.17-4` |
+
+При каждом запуске entrypoint записывает `true` или `false` в новый или существующий
+`config.toml`. Пустое значение сохраняет настройку из файла. При первом запуске
+без этих переменных действуют настройки шаблона.
 
 ## Простой соединений Middle Proxy
 
