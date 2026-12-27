@@ -413,10 +413,11 @@ counters as load grows; these measurements are not a maximum-user capacity test.
 
 ## Публикация через GitHub Actions
 
-Workflow `Telemt` собирает и тестирует образ на amd64 и arm64. При push в
-`v6-mine` с изменениями в каталоге Telemt (кроме Markdown) или самом workflow
-он публикует обе архитектуры в Docker Hub под тегом из `docker-compose.yml`.
-Перед выпуском измените версионный тег, иначе он будет перезаписан.
-Для публикации нужен секрет репозитория `DOCKER_TOKEN` с правом записи.
-Pull request запускает только проверки. При ручном запуске для публикации
-выберите ветку `v6-mine` и включите `publish`.
+Workflow [Build mine](../../.github/workflows/build-mine.yml) собирает Telemt,
+tgbot, dns-guard и caddy-dav на amd64 и arm64. Push в `v6-mine` публикует
+в Docker Hub только сервисы с изменениями в своих каталогах (кроме Markdown).
+Тег берётся из Compose сервиса. Повышайте его перед выпуском, иначе текущий
+тег будет перезаписан. Для публикации нужен секрет `DOCKER_TOKEN` с правом записи.
+Pull request запускает только проверки. Изменения самого workflow запускают
+проверки всех четырёх сервисов без публикации неизменённых образов.
+Для кнопки ручного запуска workflow должен присутствовать в основной ветке GitHub.
