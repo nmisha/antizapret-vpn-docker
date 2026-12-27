@@ -1,0 +1,26 @@
+name: Build mine
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Service to build
+        type: choice
+        options: [all, telemt, tgbot, dns-guard, caddy-dav]
+        required: true
+      publish:
+        description: Publish the Compose tag to Docker Hub
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: nmisha/antizapret-vpn-docker/.github/workflows/build-mine.yml@v6-mine
+    with:
+      service: ${{ inputs.service }}
+      publish: ${{ inputs.publish }}
+    secrets:
+      DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
