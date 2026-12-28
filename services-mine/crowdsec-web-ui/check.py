@@ -31,41 +31,94 @@ with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     base = root / "base.yml"
     base.write_text('services: {crowdsec: {image: "crowdsecurity/crowdsec:v1.8.2", ports: ["127.0.0.1:8943:8080"]}}')
-    for node in ("msk", "nl"):
-        config = json.loads(docker("compose", "-f", str(base), "-f", "node.override.yml",
+    for node in ("local", "world"):
+        node_config = json.loads(docker("compose", "-f", str(base), "-f", "node.override.yml",
                                    "config", "--format", "json", env=dict(os.environ, CS_NODE=node)))
-        cs = config["services"]["crowdsec"]
+        cs = node_config["services"]["crowdsec"]
         assert "default" in cs["networks"]
         assert cs["networks"]["ui"]["aliases"] == ["lapi-" + node]
-        assert config["networks"]["ui"]["name"] == "crowdsec"
+        assert node_config["networks"]["ui"]["name"] == "crowdsec"
         assert cs["ports"][0]["host_ip"] == "127.0.0.1"
-        prefix = f"CONFIG_INSTANCES_{0 if node == 'msk' else 1}_LAPI_AUTH_"
+        prefix = f"CONFIG_INSTANCES_{0 if node == 'local' else 1}_LAPI_AUTH_"
         assert ui["environment"][prefix + "USERNAME"] == "web-ui-" + node
         assert ui["environment"][prefix + "PASSWORD"] == f"PASSWORD_{node.upper()}"
     assert not ui.get("secrets")
     assert not ui.get("ports") and ui["environment"]["CONFIG_UI_READ_ONLY"] == "true"
-    args = []
-    for key, value in ui["environment"].items():
-        args.extend(["-e", f"{key}={value}"])
+    script, = ui["configs"]
+    source = config["configs"][script["source"]]["file"]
+    assert Path(source) == Path.cwd() / "bootstrap.mjs"
     data = root / "data"
     data.mkdir()
-    cid = docker("run", "-d", "--network", "none", "-v", f"{data}:/app/data",
-                 *args, ui["image"])
-    try:
-        for _ in range(25):
-            time.sleep(1)
-            if docker("inspect", "-f", "{{.State.Running}}", cid) != "true":
+    password = "TestOnly123456"
+
+    def run(mode, admin=password, secret="dummy-oidc-secret", reject=False, login=False, auto="true"):
+        settings = dict(ui["environment"], CROWDSEC_UI_AUTH_MODE=mode,
+                        CROWDSEC_UI_OIDC_AUTO_LOGIN=auto,
+                        CROWDSEC_UI_ADMIN_PASSWORD=admin, CROWDSEC_UI_OIDC_CLIENT_SECRET=secret)
+        if mode in ("local", "disabled"):
+            del settings["CROWDSEC_UI_OIDC_CLIENT_SECRET"]
+        args = [arg for key, value in settings.items() for arg in ("-e", f"{key}={value}")]
+        cid = docker("run", "-d", "--network", "none", "-v", f"{data}:/app/data",
+                     "-v", f"{source}:{script['target']}:ro", *args, ui["image"], *ui["command"])
+        try:
+            for _ in range(20):
+                time.sleep(0.5)
+                if docker("inspect", "-f", "{{.State.Running}}", cid) != "true":
+                    assert reject and docker("inspect", "-f", "{{.State.ExitCode}}", cid) != "0"
+                    break
+                result = docker("exec", cid, "node", "-e", """
+                    const api = 'http://127.0.0.1:3000/api/';
+                    (async () => {
+                      const status = await (await fetch(api+'auth/status')).json();
+                      const health = await (await fetch(api+'health/lapi')).json();
+                      const code = (await fetch(api+'auth/login', {method:'POST',
+                        headers:{'Content-Type':'application/json'},
+                        body:JSON.stringify({username:'admin',password:'TestOnly123456'})})).status;
+                      console.log(JSON.stringify({status, health, code}));
+                    })().catch(()=>{});
+                """)
+                if not result:
+                    continue
+                assert not reject
+                payload = json.loads(result)
+                status = payload["status"]
+                assert not status["setupRequired"]
+                assert status["authEnabled"] == (mode != "disabled")
+                assert status["passwordLoginDisabled"] == (mode == "oidc")
+                assert status["oidcEnabled"] == (mode in ("oidc", "hybrid"))
+                assert status["oidcAutoLogin"] == (mode == "oidc" and auto == "true")
+                if login:
+                    assert payload["code"] == 200
+                if mode == "oidc":
+                    assert payload["code"] == 403
+                assert {i["id"] for i in payload["health"]["instances"]} == {"local", "world"}
                 break
-            result = docker("exec", cid, "node", "-e",
-                            "fetch('http://127.0.0.1:3000/api/health/lapi')"
-                            ".then(r=>r.text()).then(console.log).catch(()=>{})")
-            if "msk" in result and "nl" in result:
-                assert (data / "config.yaml").is_file()
-                print(result)
-                break
-        else:
-            raise RuntimeError("LAPI health check timed out")
-        if docker("inspect", "-f", "{{.State.Running}}", cid) != "true":
-            raise RuntimeError(docker("logs", cid, stderr=subprocess.STDOUT)[-1200:])
-    finally:
-        docker("rm", "-fv", cid)
+            else:
+                raise RuntimeError("startup timed out")
+            logs = docker("logs", cid, stderr=subprocess.STDOUT)
+            assert password not in logs and "dummy-oidc-secret" not in logs
+            print(mode, "rejected" if reject else "OK", flush=True)
+        except Exception:
+            print(docker("logs", "--tail", "12", cid, stderr=subprocess.STDOUT))
+            raise
+        finally:
+            docker("rm", "-fv", cid)
+
+    run("invalid", reject=True)
+    run("oidc", secret="OIDC_SECRET", reject=True)
+    run("local", admin="ADMIN_PASSWORD", reject=True)
+    run("local", login=True)
+    run("hybrid", admin="Different123", login=True)
+    run("oidc")
+    run("disabled")
+    run("local", admin="", login=True)
+    assert (data / "config.yaml").is_file()
+    data = root / "new"
+    data.mkdir()
+    run("oidc", auto="false")
+    run("hybrid", login=True)
+    run("local", login=True)
+    data = root / "initial-disabled"
+    data.mkdir()
+    run("disabled")
+    run("local", login=True)

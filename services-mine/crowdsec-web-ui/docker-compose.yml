@@ -1,22 +1,28 @@
 services:
   crowdsec-web-ui:
     image: ghcr.io/theduffman85/crowdsec-web-ui:2026.12.13
+    command: ["node", "/app/bootstrap.mjs"]
+    configs:
+      - source: cs-ui-bootstrap-v1
+        target: /app/bootstrap.mjs
     # Override the placeholder LAPI credentials in docker-compose.override.yml.
     environment:
-      CONFIG_AUTH_ENABLED: "true"
+      CROWDSEC_UI_AUTH_MODE: local
+      CROWDSEC_UI_ADMIN_USERNAME: admin
+      CROWDSEC_UI_ADMIN_PASSWORD: ADMIN_PASSWORD
       CONFIG_UI_READ_ONLY: "${CS_UI_READ_ONLY:-true}"
-      CONFIG_INSTANCES_0_ID: msk
-      CONFIG_INSTANCES_0_NAME: Moscow
-      CONFIG_INSTANCES_0_LAPI_URL: http://lapi-msk:8080
-      CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME: web-ui-msk
-      CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD: PASSWORD_MSK
-      CONFIG_INSTANCES_0_METRICS_0_URL: http://lapi-msk:6060/metrics
-      CONFIG_INSTANCES_1_ID: nl
-      CONFIG_INSTANCES_1_NAME: Netherlands
-      CONFIG_INSTANCES_1_LAPI_URL: http://lapi-nl:8080
-      CONFIG_INSTANCES_1_LAPI_AUTH_USERNAME: web-ui-nl
-      CONFIG_INSTANCES_1_LAPI_AUTH_PASSWORD: PASSWORD_NL
-      CONFIG_INSTANCES_1_METRICS_0_URL: http://lapi-nl:6060/metrics
+      CONFIG_INSTANCES_0_ID: local
+      CONFIG_INSTANCES_0_NAME: Local
+      CONFIG_INSTANCES_0_LAPI_URL: http://lapi-local:8080
+      CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME: web-ui-local
+      CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD: PASSWORD_LOCAL
+      CONFIG_INSTANCES_0_METRICS_0_URL: http://lapi-local:6060/metrics
+      CONFIG_INSTANCES_1_ID: world
+      CONFIG_INSTANCES_1_NAME: World
+      CONFIG_INSTANCES_1_LAPI_URL: http://lapi-world:8080
+      CONFIG_INSTANCES_1_LAPI_AUTH_USERNAME: web-ui-world
+      CONFIG_INSTANCES_1_LAPI_AUTH_PASSWORD: PASSWORD_WORLD
+      CONFIG_INSTANCES_1_METRICS_0_URL: http://lapi-world:6060/metrics
     volumes:
       - $PWD/config-mine/crowdsec-web-ui/data:/app/data:rw
     deploy:

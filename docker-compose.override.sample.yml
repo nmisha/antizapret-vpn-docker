@@ -129,8 +129,7 @@ services:
   #   environment:
   #     - WARP_ENABLED=1
 
-  # Optional Swarm panel. Replace both passwords before enabling.
-  # See services-mine/crowdsec-web-ui/README.md.
+  # Optional Swarm panel. See services-mine/crowdsec-web-ui/README.md.
   # crowdsec-web-ui:
   #   extends:
   #     file: services-mine/crowdsec-web-ui/docker-compose.yml
@@ -139,10 +138,21 @@ services:
   #     - cs-ui-auth
   #     - crowdsec
   #   environment:
-  #     - CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME=web-ui-msk
-  #     - CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD=PASSWORD_MSK
-  #     - CONFIG_INSTANCES_1_LAPI_AUTH_USERNAME=web-ui-nl
-  #     - CONFIG_INSTANCES_1_LAPI_AUTH_PASSWORD=PASSWORD_NL
+  #     - CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME=web-ui-local
+  #     - CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD=PASSWORD_LOCAL
+  #     - CONFIG_INSTANCES_1_LAPI_AUTH_USERNAME=web-ui-world
+  #     - CONFIG_INSTANCES_1_LAPI_AUTH_PASSWORD=PASSWORD_WORLD
+  #     # disabled | local | oidc | hybrid
+  #     - CROWDSEC_UI_AUTH_MODE=local
+  #     - CROWDSEC_UI_ADMIN_USERNAME=admin
+  #     - CROWDSEC_UI_ADMIN_PASSWORD=ADMIN_PASSWORD
+  #     - CROWDSEC_UI_OIDC_ISSUER=https://auth.example.com
+  #     - CROWDSEC_UI_OIDC_CLIENT_ID=crowdsec-web-ui
+  #     - CROWDSEC_UI_OIDC_CLIENT_SECRET=OIDC_SECRET
+  #     - CROWDSEC_UI_OIDC_AUTO_LOGIN=true
+  #     - CROWDSEC_UI_OIDC_ADMIN_GROUP=admins
+  #     - CROWDSEC_UI_OIDC_OPERATOR_GROUP=
+  #     - CROWDSEC_UI_OIDC_VIEWER_GROUP=
 
 # networks:
   # cs-ui-auth:
@@ -151,3 +161,7 @@ services:
   #     encrypted: "true"
   # crowdsec:
   #   external: true
+
+# configs:
+  # cs-ui-bootstrap-v1:
+  #   file: ./services-mine/crowdsec-web-ui/bootstrap.mjs

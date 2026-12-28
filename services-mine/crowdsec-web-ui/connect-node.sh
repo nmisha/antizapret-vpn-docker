@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 case "${1:-}" in
-    msk|nl) alias_name=lapi-$1 ;;
-    *) echo 'Usage: sh connect-node.sh msk|nl' >&2; exit 2 ;;
+    local|world) alias_name=lapi-$1 ;;
+    *) echo 'Usage: sh connect-node.sh local|world' >&2; exit 2 ;;
 esac
 
 # Connect after local startup. A worker need not list the overlay beforehand.
