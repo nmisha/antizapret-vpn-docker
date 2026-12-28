@@ -54,6 +54,8 @@ services:
       - FOWNER
       - SETUID
       - SETGID
+      # docker-init (UID 0) forwards shutdown signals to telemt (UID 65532).
+      - KILL
     read_only: true
     security_opt:
       - no-new-privileges:true
