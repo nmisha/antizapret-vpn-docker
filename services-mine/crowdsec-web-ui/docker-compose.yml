@@ -11,6 +11,7 @@ services:
         target: /app/bootstrap.mjs
     # Override the placeholder LAPI credentials in docker-compose.override.yml.
     environment:
+      TZ: "Europe/Moscow"
       CROWDSEC_UI_AUTH_MODE: local
       CROWDSEC_UI_ADMIN_USERNAME: admin
       CROWDSEC_UI_ADMIN_PASSWORD: ADMIN_PASSWORD
