@@ -68,6 +68,7 @@ services:
       options:
         max-size: "20m"
         max-file: "15"
+        compress: "true"
     deploy:
       mode: replicated
       replicas: 1
