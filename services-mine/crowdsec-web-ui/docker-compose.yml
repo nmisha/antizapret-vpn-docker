@@ -1,7 +1,11 @@
 services:
   crowdsec-web-ui:
-    image: ghcr.io/theduffman85/crowdsec-web-ui:2026.12.13
+#    image: ghcr.io/theduffman85/crowdsec-web-ui:2026.12.13
+    image: ghcr.io/theduffman85/crowdsec-web-ui:latest
     command: ["node", "/app/bootstrap.mjs"]
+    hostname: crowdsec-web-ui.antizapret
+    init: true
+    restart: unless-stopped
     configs:
       - source: cs-ui-bootstrap-v1
         target: /app/bootstrap.mjs
@@ -27,11 +31,29 @@ services:
       CONFIG_INSTANCES_1_METRICS_0_URL: http://lapi-world:6060/metrics
     volumes:
       - $PWD/config-mine/crowdsec-web-ui/data:/app/data:rw
+      - /etc/localtime:/etc/localtime:ro
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: 3
     deploy:
+      mode: replicated
       replicas: 1
+      endpoint_mode: dnsrr
       placement:
         constraints:
           - node.labels.location == world
+#        constraints: [ node.labels.location == world ]
+      update_config:
+        order: stop-first
+      rollback_config:
+        order: stop-first
       resources:
         limits:
           memory: 512M
+
+configs:
+  cs-ui-bootstrap-v1:
+    file: ./bootstrap.mjs
