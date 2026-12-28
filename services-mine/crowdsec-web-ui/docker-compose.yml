@@ -10,6 +10,8 @@ services:
       CROWDSEC_UI_AUTH_MODE: local
       CROWDSEC_UI_ADMIN_USERNAME: admin
       CROWDSEC_UI_ADMIN_PASSWORD: ADMIN_PASSWORD
+      # Native per-field overrides take precedence over bootstrap defaults.
+      CONFIG_AUTH_OIDC_AUTO_LINK_USERNAME: "false"
       CONFIG_UI_READ_ONLY: "${CS_UI_READ_ONLY:-true}"
       CONFIG_INSTANCES_0_ID: local
       CONFIG_INSTANCES_0_NAME: Local

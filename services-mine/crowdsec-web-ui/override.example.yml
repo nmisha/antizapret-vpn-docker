@@ -20,6 +20,8 @@ services:
       - CROWDSEC_UI_OIDC_CLIENT_ID=crowdsec-web-ui
       - CROWDSEC_UI_OIDC_CLIENT_SECRET=OIDC_SECRET
       - CROWDSEC_UI_OIDC_AUTO_LOGIN=true
+      # Enable only while migrating existing local accounts.
+      - CONFIG_AUTH_OIDC_AUTO_LINK_USERNAME=false
       - CROWDSEC_UI_OIDC_ADMIN_GROUP=admins
       - CROWDSEC_UI_OIDC_OPERATOR_GROUP=
       - CROWDSEC_UI_OIDC_VIEWER_GROUP=

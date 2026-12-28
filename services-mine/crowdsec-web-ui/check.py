@@ -51,10 +51,15 @@ with tempfile.TemporaryDirectory() as tmp:
     data.mkdir()
     password = "TestOnly123456"
 
-    def run(mode, admin=password, secret="dummy-oidc-secret", reject=False, login=False, auto="true"):
+    assert ui["environment"]["CONFIG_AUTH_OIDC_AUTO_LINK_USERNAME"] == "false"
+
+    def run(mode, admin=password, secret="dummy-oidc-secret", reject=False,
+            login=False, auto="true", link=None):
         settings = dict(ui["environment"], CROWDSEC_UI_AUTH_MODE=mode,
                         CROWDSEC_UI_OIDC_AUTO_LOGIN=auto,
                         CROWDSEC_UI_ADMIN_PASSWORD=admin, CROWDSEC_UI_OIDC_CLIENT_SECRET=secret)
+        if link is not None:
+            settings["CONFIG_AUTH_OIDC_AUTO_LINK_USERNAME"] = link
         if mode in ("local", "disabled"):
             del settings["CROWDSEC_UI_OIDC_CLIENT_SECRET"]
         args = [arg for key, value in settings.items() for arg in ("-e", f"{key}={value}")]
@@ -71,10 +76,14 @@ with tempfile.TemporaryDirectory() as tmp:
                     (async () => {
                       const status = await (await fetch(api+'auth/status')).json();
                       const health = await (await fetch(api+'health/lapi')).json();
-                      const code = (await fetch(api+'auth/login', {method:'POST',
+                      const response = await fetch(api+'auth/login', {method:'POST',
                         headers:{'Content-Type':'application/json'},
-                        body:JSON.stringify({username:'admin',password:'TestOnly123456'})})).status;
-                      console.log(JSON.stringify({status, health, code}));
+                        body:JSON.stringify({username:'admin',password:'TestOnly123456'})});
+                      const code = response.status;
+                      const cookie = response.headers.get('set-cookie')?.split(';')[0];
+                      const settings = cookie ? await (await fetch(api+'auth/settings',
+                        {headers:{cookie}})).json() : {};
+                      console.log(JSON.stringify({status, health, code, link:settings.oidcAutoLinkUsername}));
                     })().catch(()=>{});
                 """)
                 if not result:
@@ -89,6 +98,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert status["oidcAutoLogin"] == (mode == "oidc" and auto == "true")
                 if login:
                     assert payload["code"] == 200
+                    assert payload["link"] == (link == "true")
                 if mode == "oidc":
                     assert payload["code"] == 403
                 assert {i["id"] for i in payload["health"]["instances"]} == {"local", "world"}
@@ -108,7 +118,8 @@ with tempfile.TemporaryDirectory() as tmp:
     run("oidc", secret="OIDC_SECRET", reject=True)
     run("local", admin="ADMIN_PASSWORD", reject=True)
     run("local", login=True)
-    run("hybrid", admin="Different123", login=True)
+    run("hybrid", admin="Different123", login=True, link="true")
+    run("hybrid", login=True, link="false")
     run("oidc")
     run("disabled")
     run("local", admin="", login=True)
