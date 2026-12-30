@@ -59,7 +59,7 @@ Telegram-клиент ──443, SNI=<ваш домен>──▶ https (local, 
 
    ```sh
    docker compose build telemt          # локально на world-ноде
-   # или собрать где угодно и docker push nmisha/antizapret-vpn-telemt:3.5.17-4
+   # или собрать где угодно и docker push nmisha/antizapret-vpn-telemt:3.5.18
    ```
 
 3. В `docker-compose.override.yml`:
@@ -77,6 +77,13 @@ Telegram-клиент ──443, SNI=<ваш домен>──▶ https (local, 
    (случайный токен API, пользователь `admin`, домен из `TELEMT_DOMAIN`), выставляет владельца каталога
    и понижает права до uid 65532. Ручной `chown` не нужен.
 5. На world-ноде запустить `telemt-users.sh link admin` в сетевом namespace контейнера (см. раздел API).
+
+Для `TELEMT_ADMIN_USER` используйте имя без точек, например `team-admin`.
+В версии `3.5.18` entrypoint вставляет имя в `[access.users]` без кавычек, поэтому
+`team.admin` разбирается как вложенный ключ TOML и Telemt завершается с ошибкой.
+Если файл уже создан, исправьте ключ в `config-mine/telemt/config.toml`, например
+заключите `"team.admin"` в кавычки, сохранив значение секрета, и перезапустите сервис.
+`TELEMT_ADMIN_USER` применяется только при создании файла.
 
 Одиночный сервер (без world): `https` и telemt на одной машине, схема та же, порт 443 по-прежнему занят `https`.
 
@@ -307,7 +314,17 @@ secret_mode = "dd"
 в клиент с поддержкой WEB. Подробности в
 [руководстве Telemt 3.5.17](https://github.com/telemt/telemt/blob/3.5.17/docs/WEB/WEB_PROXY.ru.md).
 
-## Не проверено на реальных нодах
+## Проверки
+
+Для `3.5.18` локально проверены сборка образа, валидация Compose, тесты entrypoint,
+запуск с read-only файловой системой, liveness healthcheck и открытие портов
+MTProto `8443` и API `9091`. Опубликованный образ доступен для `linux/amd64`
+и `linux/arm64`. Для проверки entrypoint передавайте актуальный образ явно.
+Без аргумента скрипт использует `3.5.17-4`.
+
+```sh
+sh services-mine/telemt/test-entrypoint.sh nmisha/antizapret-vpn-telemt:3.5.18
+```
 
 Для 3.5.16 локально проверены сборка образа `3.5.16-1`, генерация конфига,
 запуск с read-only и ограниченными capabilities, liveness healthcheck и API `/v1/users`.
